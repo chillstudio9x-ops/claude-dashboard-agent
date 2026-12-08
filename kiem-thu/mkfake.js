@@ -107,7 +107,7 @@ const T = (s) => now - s * 1000;
 
 // ===== mobile-app: 1 session vừa xong (ăn mừng), 1 session ctx gần đầy (mệt) =====
 session(APP, 'Draft the 2.4 release notes', [user(APP, T(400), 'Draft the release notes for 2.4'),
-  say(APP, T(40), 'The release notes for 2.4 are drafted.\n\n- **New:** offline mode for saved lists.\n- **Fixed:** crash when rotating the checkout screen.\n- **Changed:** minimum iOS version is now 16.\n\nI left the store screenshots untouched.')],
+  say(APP, T(40), 'The release notes for 2.4 are drafted in `docs/release-2.4.md`. Nothing is waiting for review.\n\n- **New:** offline mode for saved lists. The sync queue lives in `src/sync/queue.ts`.\n- **Fixed:** crash when rotating the checkout screen (reproduced on iOS 16 and 17).\n- **Changed:** the minimum iOS version is now 16, so the old fallback in `Podfile` is gone.\n\nI left the store screenshots untouched.\n\nLessons recorded: none.')],
 { status: 'idle' }, 40);
 {
   const u = use(APP, T(3), 'Read', { file_path: 'C:\\work\\mobile-app\\src\\navigation\\RootNavigator.tsx' }, 820000);
