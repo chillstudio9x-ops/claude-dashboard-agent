@@ -14,7 +14,8 @@
 
 > **EN —** A local pixel-art dashboard for every Claude Code session running on your PC. See at a glance who is working, who is waiting for *you*, and who is stuck — with sub-agents, token & quota bars, desktop/sound alerts and a phone view. Zero dependencies, 100% local, nothing leaves your machine.
 
-<!-- [cần bổ sung] ảnh chụp màn hình / GIF demo: bỏ file vào docs/ rồi chèn ở đây (nhớ che tên project, đường dẫn, mã bí mật điện thoại) -->
+<p align="center"><img src="docs/screenshot-office.png" alt="Session Hub - Văn phòng 9.0: mỗi project một văn phòng, mỗi session một nhân viên thú pixel" width="920"></p>
+<p align="center"><sub>Ba project, sáu session. Dữ liệu trong ảnh là giả, dựng bằng <code>kiem-thu/mkfake.js</code>.</sub></p>
 
 ## Vì sao có Session Hub?
 
@@ -37,6 +38,9 @@ Không có chỗ nào nhìn hết một lượt. **Session Hub là chỗ đó** 
 - 📱 **Xem trên điện thoại.** Quét QR qua wifi, chỉ xem; có việc chờ thì điện thoại báo (rung trên Android).
 - 🔒 **100% local, không gửi gì đi.** Chỉ nghe `127.0.0.1`, không npm, không API key, không gọi mạng ra ngoài, chỉ đọc log của Claude Code.
 - 🕘 **Lịch sử** mọi session cũ, mở lại xem từng bước.
+
+<p align="center"><img src="docs/screenshot-waiting.png" alt="Session chờ bạn: nhân viên đứng dậy giơ bảng ?, Sếp Trâu báo việc chờ, agent con ngồi bàn tròn phía sau" width="720"></p>
+<p align="center"><sub>Khi session cần bạn: nhân viên đứng dậy giơ bảng "?", Sếp Trâu báo việc chờ, agent con ngồi quanh bàn tròn phía sau.</sub></p>
 
 > **Quyền riêng tư:** kho mã này không chứa dữ liệu phiên làm việc nào. Công cụ chỉ đọc log Claude Code **trên máy của bạn** (`%USERPROFILE%\.claude`), không gửi gì ra ngoài. Giấy phép: MIT.
 
@@ -72,7 +76,7 @@ Không tiện ủng hộ cũng không sao, vẫn giúp rất nhiều: ⭐ **star
 | `app.js` | Logic giao diện: gom session thành văn phòng, bàn, thẻ việc, agent con, màn hình tường, Sếp Trâu, danh sách, ticker, ngăn chi tiết, Lịch sử, hộp thoại 📱, bố cục điện thoại. |
 | `chars.js` | Hình pixel tự vẽ trên lưới điểm ảnh (nhân viên 80 × 114, Sếp 80 × 144), xuất path SVG sắc cạnh; tường kính thành phố + sàn thảm (ảnh PNG sinh tại chỗ). 6 loài nhân viên, Sếp Trâu, mèo văn phòng, 8 món đồ đạc; mọi biểu cảm vẽ sẵn, đổi bằng `setMood`. |
 | `qr.js` | Tạo mã QR tự viết (chế độ byte, mức sửa lỗi M, phiên bản 1–10). Đã đối chiếu khớp từng module với bộ QR của Kazuhiko Arase (có trong `npm/qrcode-terminal`). |
-| `kiem-thu/` | Công cụ kiểm thử, không chạy cùng server: `chup.js` (chụp / soi trang bằng Edge headless qua DevTools Protocol, có in lỗi JS), `bang-pixel.html` (bảng 6 loài × 12 biểu cảm, Sếp, đồ đạc, 3 kiểu trời; mở bằng file://, thêm `#meo` để xem một loài). |
+| `kiem-thu/` | Công cụ kiểm thử, không chạy cùng server: `mkfake.js` (dữ liệu giả, toàn nội dung bịa), `chup.js` (chụp / soi trang bằng Edge headless qua DevTools Protocol, có in lỗi JS), `bang-pixel.html` (bảng 6 loài × 12 biểu cảm, Sếp, đồ đạc, 3 kiểu trời; mở bằng file://, thêm `#meo` để xem một loài). |
 | `Open Session Hub.cmd` / `Close Session Hub.cmd` | Bấm đúp để mở dashboard trong trình duyệt (tự chạy server ngầm) / tắt server. Mất `.server.json` thì `Close` tìm node đang nghe `127.0.0.1:4747` (kiểm đúng là Session Hub) rồi mới tắt; tắt không được thì báo lỗi và giữ cửa sổ. |
 | `extension/` | Extension VS Code tối thiểu (`local.session-hub`). Cài bằng cách copy thư mục `extension/` vào `%USERPROFILE%\.vscode\extensions\local.session-hub-0.1.0\`, rồi đặt `sessionHub.serverDir`. Sửa `extension/` thì phải copy lại. |
 | `.server.json` | Server ghi ra (pid, port) để extension / file .cmd biết server đang chạy. Tự xóa khi server tắt bình thường. |
@@ -235,7 +239,7 @@ Thêm: `/server.js` hoặc đường dẫn có `..` phải ra 404 (server chỉ 
 
 ## Kiểm thử giao diện
 
-`kiem-thu/chup.js` chụp / soi trang bằng Edge headless qua DevTools Protocol (in lỗi JS, tự tắt các Edge headless nó mở); `kiem-thu/bang-pixel.html` là bảng xem mọi nhân vật / biểu cảm (mở bằng `file://`, thêm `#meo` để xem một loài). Thử với dữ liệu giả: trỏ `USERPROFILE` vào một thư mục có `.claude/sessions` + `.claude/projects` giả, kèm `SESSION_HUB_NO_STATE=1` và cổng khác 4747.
+`kiem-thu/chup.js` chụp / soi trang bằng Edge headless qua DevTools Protocol (in lỗi JS, tự tắt các Edge headless nó mở); `kiem-thu/bang-pixel.html` là bảng xem mọi nhân vật / biểu cảm (mở bằng `file://`, thêm `#meo` để xem một loài). Thử với dữ liệu giả (PowerShell, trong thư mục kho mã): `node kiem-thu/mkfake.js fake <pid-explorer>` tạo `fake/.claude` (3 project giả, 6 session, đủ tâm trạng), rồi chạy `$env:USERPROFILE="$PWD\fake"; $env:PORT="4752"; $env:SESSION_HUB_NO_STATE="1"; node server.js` và mở `http://localhost:4752/`. `<pid-explorer>` là PID một tiến trình Windows còn sống (ví dụ `(Get-Process explorer)[0].Id`). **Không bấm nút ⏻ trên session giả**, vì PID giả trỏ vào tiến trình thật.
 
 **Không mở cổng trên IP wifi thật khi kiểm thử**: Windows hiện hộp hỏi tường lửa trên màn hình, bấm nhầm Cancel là tạo luật chặn. Dùng `SESSION_HUB_LAN_TEST_IP=127.0.0.2` (127.0.0.2 không phải "localhost" nên trang chạy đúng chế độ điện thoại).
 

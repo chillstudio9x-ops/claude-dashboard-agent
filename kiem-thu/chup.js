@@ -27,7 +27,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
   let tabs;
-  for (let i = 0; i < 40; i++) { try { tabs = await get('/json'); break; } catch { await sleep(250); } }
+  for (let i = 0; i < 120; i++) { try { tabs = await get('/json'); break; } catch { await sleep(250); } } // chờ tối đa ~30 giây (lần đầu tạo hồ sơ Edge hơi lâu)
+  if (!tabs) { console.error('Edge không mở được cổng debug ' + PORT); killEdge(); process.exit(1); }
   const page = tabs.find((t) => t.type === 'page');
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((r) => (ws.onopen = r));
