@@ -1,0 +1,36 @@
+{
+  "name": "session-hub",
+  "displayName": "Session Hub",
+  "description": "Bảng điều khiển chung cho mọi session Claude Code (chạy local, chỉ đọc).",
+  "publisher": "local",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "main": "./extension.js",
+  "engines": { "vscode": "^1.80.0" },
+  "categories": ["Other"],
+  "activationEvents": [
+    "onCommand:sessionHub.open",
+    "onCommand:sessionHub.openBrowser",
+    "onCommand:sessionHub.stop"
+  ],
+  "contributes": {
+    "commands": [
+      { "command": "sessionHub.open", "title": "Session Hub: Open" },
+      { "command": "sessionHub.openBrowser", "title": "Session Hub: Open in Browser" },
+      { "command": "sessionHub.stop", "title": "Session Hub: Stop Server" }
+    ],
+    "configuration": {
+      "title": "Session Hub",
+      "properties": {
+        "sessionHub.serverDir": {
+          "type": "string",
+          "default": "",
+          "description": "Đường dẫn tuyệt đối tới thư mục chứa server.js và index.html (bắt buộc đặt)."
+        },
+        "sessionHub.port": { "type": "number", "default": 4747, "description": "Cổng server (chỉ 127.0.0.1)." },
+        "sessionHub.nodePath": { "type": "string", "default": "node", "description": "Đường dẫn node.exe nếu node không nằm trong PATH." }
+      }
+    }
+  }
+}

@@ -1,0 +1,13 @@
+# File do server tự ghi lúc chạy (có pid, mã bí mật xem trên điện thoại) — KHÔNG đưa lên git
+.server.json
+.phone.json
+
+# Cài đặt riêng của máy / trình soạn thảo
+.vscode/
+node_modules/
+
+# Ảnh chụp, thư mục dữ liệu thử
+*.log
+shots/
+fake/
+scratch/
