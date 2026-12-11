@@ -1,6 +1,7 @@
 # File do server tự ghi lúc chạy (có pid, mã bí mật xem trên điện thoại) — KHÔNG đưa lên git
 .server.json
 .phone.json
+.duyet/
 
 # Cài đặt riêng của máy / trình soạn thảo
 .vscode/

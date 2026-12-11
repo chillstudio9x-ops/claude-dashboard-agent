@@ -12,10 +12,10 @@
 
 </div>
 
-> **EN —** A local pixel-art dashboard for every Claude Code session running on your PC. See at a glance who is working, who is waiting for *you*, and who is stuck — with sub-agents, token & quota bars, desktop/sound alerts and a phone view. Zero dependencies, 100% local, nothing leaves your machine.
+> **EN —** A local pixel-art dashboard for every Claude Code session running on your PC. See at a glance who is working, who is waiting for *you*, and who is stuck — with sub-agents, token & quota bars, desktop/sound alerts and a phone view. Optional hooks let you approve permissions, answer questions and chat with sessions right from the dashboard. Zero dependencies, 100% local, nothing leaves your machine.
 
 <p align="center"><img src="docs/screenshot-office.png" alt="Session Hub - Văn phòng 9.0: mỗi project một văn phòng, mỗi session một nhân viên thú pixel" width="920"></p>
-<p align="center"><sub>Ba project, sáu session. Dữ liệu trong ảnh là giả, dựng bằng <code>kiem-thu/mkfake.js</code>.</sub></p>
+<p align="center"><sub>Ba project, sáu session; nút vàng <b>💬 Giao việc</b> trên đầu mỗi Sếp Trâu mở cửa sổ chat. Dữ liệu trong ảnh là giả, dựng bằng <code>kiem-thu/mkfake.js</code>.</sub></p>
 
 ## Vì sao có Session Hub?
 
@@ -31,6 +31,7 @@ Không có chỗ nào nhìn hết một lượt. **Session Hub là chỗ đó** 
 
 - 🏢 **Mỗi project một văn phòng, mỗi session một nhân viên.** 6 loài thú pixel: Mèo Code, Bò Sữa Cày Cuốc, Hamster Vận Hành, Lười Siêu Cấp, Cừu Đếm Bug, Rắn Văn Phòng. Nét mặt theo dữ liệu thật: gõ phím khi đang làm, giơ bảng "?" khi chờ bạn, ôm đầu khi gặp lỗi, gục xuống khi ngữ cảnh gần đầy, ngủ gật khi rảnh. Bạn là **Sếp Trâu** đứng sau lưng, chỉ lên tiếng khi có việc chờ.
 - 🧑‍🤝‍🧑 **Agent con ngồi bàn tròn.** Thấy đủ từng agent con đang làm hoặc vừa xong, mỗi con một nhãn token riêng, rê chuột xem việc nó đang làm.
+- 🐃 **Sếp điều khiển ngay trên Hub** (tuỳ chọn, cài hook một lệnh): **duyệt / từ chối** quyền, **bấm chọn đáp án** câu hỏi của Claude, và **💬 chat giao việc** với từng session như trong VS Code — nhân viên vừa trả lời xong ngồi chờ lệnh Sếp, nhắn là làm ngay.
 - 🔔 **Báo đúng lúc.** Thông báo desktop và âm báo khi có session chờ bạn; trong VS Code thành thông báo của VS Code, có nút mở thẳng project.
 - 🪟 **Nhảy thẳng vào VS Code.** Một cú bấm mở đúng cửa sổ của project đó.
 - ⏻ **Tắt session treo.** Nút tắt nhanh cho session mà tab VS Code còn giữ (bấm hai lần mới tắt, phòng bấm nhầm).
@@ -54,12 +55,32 @@ Không có chỗ nào nhìn hết một lượt. **Session Hub là chỗ đó** 
 
 > Đây là công cụ cộng đồng, **không liên kết với Anthropic**. Nó đọc định dạng log / file trạng thái hiện tại của Claude Code (`~/.claude`); nếu Claude Code đổi định dạng thì có thể cần cập nhật.
 
+## 🐃 Sếp điều khiển ngay trên Hub (mới)
+
+Cài hook một lệnh (`node hook/cai-hook.js`) là bạn — Sếp Trâu — không chỉ xem mà còn **ra lệnh** được, ngay trên trang:
+
+<p align="center"><img src="docs/screenshot-chat.png" alt="Cửa sổ chat Sếp Trâu giao việc: tin gửi từ Hub được giao cho Claude, Claude trả lời, trạng thái sẵn sàng" width="640"></p>
+<p align="center"><sub><b>💬 Chat giao việc như trong VS Code.</b> Nhân viên vừa trả lời xong ngồi chờ lệnh Sếp: nhắn (Enter) là Claude làm ngay. Quay sang gõ trong VS Code thì hook tự nhả.</sub></p>
+
+<table><tr>
+<td width="50%"><img src="docs/screenshot-approve.png" alt="Duyệt quyền chạy lệnh ngay trên Hub: Cho phép 1 lần, Từ chối kèm lý do, Để VS Code hỏi"><br><sub><b>🔐 Duyệt quyền:</b> Claude xin chạy lệnh / sửa file → Cho phép 1 lần, Từ chối (kèm lý do gửi Claude) hoặc trả về VS Code.</sub></td>
+<td width="50%"><img src="docs/screenshot-question.png" alt="Câu hỏi có lựa chọn của Claude: mỗi lựa chọn là một nút, chọn nhiều được, có ô Khác"><br><sub><b>❓ Chọn đáp án:</b> câu hỏi nhiều lựa chọn của Claude thành nút bấm; chọn nhiều được, có ô "Khác".</sub></td>
+</tr></table>
+
+Chi tiết, cách hoạt động và lưu ý: [docs/KY_THUAT.md › 🐃 Sếp điều khiển từ Hub](docs/KY_THUAT.md#-sếp-điều-khiển-từ-hub).
+
 ## Bắt đầu nhanh
 
 1. Tải mã: `git clone` kho này, hoặc bấm **Code → Download ZIP** trên GitHub rồi giải nén.
 2. Cài [Node.js](https://nodejs.org) nếu máy chưa có (kiểm tra: `node --version`).
 3. Bấm đúp **`Open Session Hub.cmd`**: tự chạy server ngầm và mở `http://localhost:4747/` trong trình duyệt. Tắt bằng **`Close Session Hub.cmd`**.
-4. Mở một session Claude Code bất kỳ; vài giây sau nhân viên của session đó xuất hiện trong văn phòng.
+4. Mở một session Claude Code bất kỳ; vài giây sau nhân viên của session đó xuất hiện trong văn phòng. Lần đầu mở, trang tự hiện **hướng dẫn nhanh**; mở lại bất cứ lúc nào bằng nút **?** trên thanh trên.
+5. *(Tuỳ chọn)* Muốn duyệt quyền / chọn đáp án / chat từ Hub: trong thư mục kho mã chạy **`node hook/cai-hook.js`** (tự thêm hook vào `~/.claude/settings.json` đúng đường dẫn của bạn, sao lưu trước khi ghi; gỡ bằng `node hook/cai-hook.js --go`), rồi **mở lại các tab Claude Code**. Chi tiết và lưu ý: [🐃 Sếp điều khiển từ Hub](docs/KY_THUAT.md#-sếp-điều-khiển-từ-hub).
+
+> **Lưu ý khi đã cài hook:** lúc trang Hub đang mở, session vừa trả lời xong sẽ "chờ lệnh Sếp" nên tab VS Code vẫn hiện đang chạy — cứ gõ trong VS Code như thường, hook tự nhả ngay. Không muốn vậy thì bấm **🐃 Sếp: BẬT** để tắt, hoặc gỡ hook.
+
+<p align="center"><img src="docs/screenshot-help.png" alt="Hướng dẫn nhanh mở bằng nút ? trên thanh trên" width="480"></p>
+<p align="center"><sub>Lần đầu mở trang: hướng dẫn nhanh tự hiện (mở lại bằng nút <b>?</b>).</sub></p>
 
 Chạy tay, dùng trong VS Code, cấu hình, cách hoạt động: xem [tài liệu kỹ thuật](docs/KY_THUAT.md).
 
@@ -71,7 +92,7 @@ Bấm nút **📱** trên thanh trên → chọn IP wifi của máy → **▶ B�
 
 - Chỉ nghe `127.0.0.1`; chặn Host / Origin lạ.
 - Không gọi mạng ra ngoài, không npm, không API key, không `eval`.
-- Chỉ **đọc** file của Claude Code. Hành động duy nhất lên Claude Code là nút ⏻ tắt session (bấm hai lần mới tắt).
+- Chỉ **đọc** file của Claude Code. Hành động lên Claude Code: nút ⏻ tắt session (bấm hai lần mới tắt), và — chỉ khi bạn cài hook — duyệt quyền / trả lời câu hỏi / gửi tin qua hộp thư file `.duyet/` (không mở cổng mới, không gọi mạng), chỉ từ trang trên chính máy này.
 - Chia sẻ điện thoại chỉ mở khi bạn bấm Bật: mã bí mật ngẫu nhiên, chỉ cho phép xem.
 - Dữ liệu từ log hiển thị bằng `textContent`, CSP chặn mọi đích ngoài.
 

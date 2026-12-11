@@ -6,15 +6,18 @@
 
 | File | Vai trò |
 |---|---|
-| `server.js` | Server HTTP `127.0.0.1:4747`. `GET /` trả `index.html`; `GET /app.js`, `/chars.js`, `/qr.js` (danh sách cố định `STATIC_JS`); `GET /api/office` (session đang chạy, agent con, token, hạn mức, câu hỏi đang chờ `ask`, tâm trạng `mood`, các bước `steps`, câu trả lời cuối `lastAnswer`); `GET /api/history` (session cũ); `GET /api/session?id=` (các dòng cuối của một session); `GET/POST /api/phone` (chỉ localhost: trạng thái / bật / tắt xem trên điện thoại); `POST /api/close` (chỉ localhost: nút ⏻ tắt tiến trình của một session). Khi bật chia sẻ: nghe thêm IP wifi, cổng 4748. |
+| `server.js` | Server HTTP `127.0.0.1:4747`. `GET /` trả `index.html`; `GET /app.js`, `/chars.js`, `/qr.js` (danh sách cố định `STATIC_JS`); `GET /api/office` (session đang chạy, agent con, token, hạn mức, câu hỏi đang chờ `ask`, tâm trạng `mood`, các bước `steps`, câu trả lời cuối `lastAnswer`); `GET /api/history` (session cũ); `GET /api/session?id=` (các dòng cuối của một session); `GET/POST /api/phone` (chỉ localhost: trạng thái / bật / tắt xem trên điện thoại); `POST /api/close` (chỉ localhost: nút ⏻ tắt tiến trình của một session); `POST /api/duyet` (chỉ localhost: công tắc 🐃, trả lời câu xin quyền / câu hỏi, 💬 gửi / huỷ tin cho session). Khi bật chia sẻ: nghe thêm IP wifi, cổng 4748. |
 | `index.html` | Khung trang + CSS. Mở `http://localhost:4747/#history` để vào thẳng tab Lịch sử, `#phone` để mở thẳng hộp thoại điện thoại. |
 | `app.js` | Logic giao diện: gom session thành văn phòng, bàn, thẻ việc, agent con, màn hình tường, Sếp Trâu, danh sách, ticker, ngăn chi tiết, Lịch sử, hộp thoại 📱, bố cục điện thoại. |
 | `chars.js` | Hình pixel tự vẽ trên lưới điểm ảnh (nhân viên 80 × 114, Sếp 80 × 144), xuất path SVG sắc cạnh; tường kính thành phố + sàn thảm (ảnh PNG sinh tại chỗ). 6 loài nhân viên, Sếp Trâu, mèo văn phòng, 8 món đồ đạc; mọi biểu cảm vẽ sẵn, đổi bằng `setMood`. |
+| `hook/sep-duyet.js` | Hook của Claude Code (chỉ chạy khi bạn đã cài, xem [🐃 Sếp điều khiển từ Hub](#-sếp-điều-khiển-từ-hub)). Trao đổi với server qua hộp thư file `.duyet/`, không gọi mạng. |
+| `hook/cai-hook.js` | Cài / gỡ 3 hook trên vào `~/.claude/settings.json` với đúng đường dẫn thư mục của bạn (sao lưu settings trước khi ghi). `hook/settings-mau.json`: mẫu để tự dán tay. |
 | `qr.js` | Tạo mã QR tự viết (chế độ byte, mức sửa lỗi M, phiên bản 1–10). Đã đối chiếu khớp từng module với bộ QR của Kazuhiko Arase (có trong `npm/qrcode-terminal`). |
 | `kiem-thu/` | Công cụ kiểm thử, không chạy cùng server: `mkfake.js` (dữ liệu giả, toàn nội dung bịa), `chup.js` (chụp / soi trang bằng Edge headless qua DevTools Protocol, có in lỗi JS), `bang-pixel.html` (bảng 6 loài × 12 biểu cảm, Sếp, đồ đạc, 3 kiểu trời; mở bằng file://, thêm `#meo` để xem một loài). |
 | `Open Session Hub.cmd` / `Close Session Hub.cmd` | Bấm đúp để mở dashboard trong trình duyệt (tự chạy server ngầm) / tắt server. Mất `.server.json` thì `Close` tìm node đang nghe `127.0.0.1:4747` (kiểm đúng là Session Hub) rồi mới tắt; tắt không được thì báo lỗi và giữ cửa sổ. |
 | `extension/` | Extension VS Code tối thiểu (`local.session-hub`). Cài bằng cách copy thư mục `extension/` vào `%USERPROFILE%\.vscode\extensions\local.session-hub-0.1.0\`, rồi đặt `sessionHub.serverDir`. Sửa `extension/` thì phải copy lại. |
 | `.server.json` | Server ghi ra (pid, port) để extension / file .cmd biết server đang chạy. Tự xóa khi server tắt bình thường. |
+| `.duyet/` | Hộp thư giữa server và hook: `bat.json` (công tắc 🐃), `req-*` / `ans-*` (câu xin quyền / câu hỏi và trả lời), `lenh-*` (tin chờ giao), `xem.json` (trang đang mở + session được giữ máy), `cho-*` (hook đang chờ). Tự dọn. |
 | `.phone.json` | Server ghi ra khi bật chia sẻ điện thoại: mã bí mật + IP lần trước, để mã giữ nguyên qua các lần mở lại server. Xoá file này (khi server tắt) = lần bật sau có mã mới. |
 
 ## Cách chạy
@@ -69,6 +72,36 @@ Get-NetConnectionProfile | Select-Object InterfaceAlias, NetworkCategory
 
 **Giao diện điện thoại (màn ≤ 760 px):** mọi văn phòng xếp dọc (chờ anh → ghim → còn lại), mỗi phòng cao khoảng nửa màn hình (thấy 2 phòng một lúc, cuộn xem tiếp); phòng đông tự cao thêm. Không có màn hình treo tường; Sếp nhỏ lại. Danh sách thẻ ở dưới; bấm thẻ thì cuộn tới phòng đó, bấm đúp mở chi tiết. Có việc chờ anh: rung (Android) và âm báo nếu đã bật loa 🔊.
 
+## 🐃 Sếp điều khiển từ Hub
+
+Mặc định Session Hub **chỉ xem**. Cài thêm hook thì bạn (Sếp Trâu) điều khiển được session ngay trên trang, **chỉ trên máy này** (điện thoại vẫn chỉ xem):
+
+- **Duyệt quyền:** Claude xin chạy lệnh / sửa file → câu hỏi hiện trên bàn nhân viên; bấm **✔ Cho phép (1 lần)**, **✖ Từ chối** (kèm lý do gửi cho Claude) hoặc **↩ Để VS Code hỏi**.
+- **Câu hỏi có lựa chọn** (`AskUserQuestion`): mỗi lựa chọn là một nút, chọn nhiều được, có ô "Khác" gõ đáp án riêng.
+- **💬 Giao việc / chat:** nút vàng trên đầu Sếp Trâu → cửa sổ chat kiểu VS Code (Enter gửi). Nhân viên vừa trả lời xong sẽ **chờ lệnh Sếp**: nhắn là Claude làm ngay, xong lại chờ.
+
+### Cài (một lần)
+
+```powershell
+cd "<thư-mục-chứa-server.js>"
+node hook/cai-hook.js          # cài (in ra thay đổi, sao lưu settings.json trước khi ghi)
+node hook/cai-hook.js --xem    # chỉ xem sẽ đổi gì
+node hook/cai-hook.js --go     # gỡ
+```
+
+Sau khi cài: **mở lại các tab Claude Code** (hoặc gõ `/hooks` trong từng tab) để session nhận hook. Muốn dán tay: xem `hook/settings-mau.json`, thay đường dẫn bằng đường dẫn tuyệt đối tới `hook/sep-duyet.js` (dùng dấu `/`). **Đổi chỗ thư mục** Session Hub thì chạy lại `node hook/cai-hook.js`.
+
+### Cách chạy và lưu ý
+
+- Công tắc **🐃 Sếp** trên thanh trên **bật sẵn** mỗi lần mở server; bấm để tắt. Tắt (hoặc tắt server) thì hook thoát ngay (~50 ms) và Claude Code hỏi như bình thường. Chưa cài hook thì công tắc không làm gì.
+- Hook chỉ chờ Hub khi có **trang localhost đang mở**: không trang nào hỏi server trong 15 giây (câu xin quyền / câu hỏi) hoặc 90 giây (chờ lệnh) thì trả về VS Code.
+- **Xin quyền** (`PermissionRequest`): trả `allow` đúng lần đó (không thêm luật quyền, không sửa lệnh) hoặc `deny` + lý do. Hết 280 giây, bấm "Để VS Code hỏi", hoặc bạn trả lời trong VS Code trước → hook nhả.
+- **Câu hỏi** (`PreToolUse` cho `AskUserQuestion`): trả `allow` + `updatedInput` = câu hỏi gốc + `answers` (chọn nhiều nối bằng ", "). **Trong lúc hook chờ, VS Code chưa hiện hộp chọn**; muốn chọn ở VS Code thì bấm "↩ Để VS Code hỏi".
+- **Chờ lệnh** (`Stop`): Claude xong lượt mà Hub đang mở → hook không cho dừng hẳn mà chờ tin của bạn (tối đa 55 phút); có tin → trả `{"decision":"block","reason":"<tin>"}`, Claude làm tiếp. Trong lúc chờ, tab VS Code hiện Claude **vẫn đang chạy**. Bạn **gõ trong VS Code** → hook thấy log có `queue-operation` "enqueue" mới và nhả ngay; tin của bạn chạy bình thường. Trong VS Code, tin từ Hub hiện thành "Stop hook feedback" (kèm dòng đỏ "Stop hook blocking error…" — đó là cách Claude Code ghi, không phải lỗi).
+- Session đã dừng **từ trước** khi mở Hub: không có cách đánh thức mà không gọi `claude -p` (Session Hub không làm). Tin chờ tới khi Claude xong việc kế tiếp; gõ một tin bất kỳ trong VS Code là "nối máy".
+- Chỉ áp dụng cho session đang có trong văn phòng; tiến trình `claude -p` của công cụ khác không bị giữ.
+- Hook là lệnh `node "<đường dẫn>"`: cần `node` trong PATH của Claude Code. Chạy được cả khi Claude Code dùng Git Bash hay PowerShell.
+
 ## Cấu hình
 
 | Biến / setting | Mặc định | Ý nghĩa |
@@ -77,7 +110,10 @@ Get-NetConnectionProfile | Select-Object InterfaceAlias, NetworkCategory
 | `SESSION_HUB_LAN_PORT` | `PORT + 1` (4748) | Cổng cho điện thoại khi bật chia sẻ |
 | `SESSION_HUB_CLAUDE_DIRS` | (trống) | Thêm thư mục Claude, cách nhau bằng `;`. `%USERPROFILE%\.claude` và mọi `%USERPROFILE%\.claude-*` được quét tự động. |
 | `SESSION_HUB_CTX_WINDOW` | (tự đoán) | Cỡ cửa sổ ngữ cảnh để tính % ctx |
-| `SESSION_HUB_NO_STATE` | (trống) | Chỉ cho server thử: không ghi `.server.json` |
+| `SESSION_HUB_NO_STATE` | (trống) | Chỉ cho server thử: không ghi `.server.json`; tắt 🐃 trừ khi có `SESSION_HUB_DUYET_DIR` |
+| `SESSION_HUB_DUYET_DIR` | `.duyet` cạnh `server.js` | Thư mục hộp thư 🐃 (server và hook phải cùng giá trị; dùng khi kiểm thử) |
+| `SESSION_HUB_DUYET_OFF` | (trống) | `1` = mở server với 🐃 tắt |
+| `CLAUDE_CONFIG_DIR` | `~/.claude` | `hook/cai-hook.js` ghi vào `settings.json` trong thư mục này |
 | `SESSION_HUB_LAN_TEST_IP` | (trống) | Chỉ để kiểm thử: dùng IP loopback `127.x` (cách nhau dấu phẩy) làm "IP wifi" và BỎ QUA card mạng thật, để kiểm chế độ điện thoại mà không đụng tường lửa. Dạng `@<file>`: đọc danh sách IP từ file mỗi lần → sửa file để giả đổi wifi. |
 | `sessionHub.serverDir` | (trống, **bắt buộc đặt**) | Đường dẫn tuyệt đối tới thư mục chứa `server.js` |
 | `sessionHub.nodePath` | `node` | Đường dẫn `node.exe` nếu không có trong PATH |
@@ -152,7 +188,7 @@ Tiêu đề chính lấy `ai-title` (tiêu đề Claude Code tự đặt), vì n
 ```powershell
 cd "<thư-mục-chứa-server.js>"
 # 1. Không có lời gọi mạng ra ngoài / eval
-Select-String -Path server.js,index.html,app.js,chars.js,qr.js,extension\extension.js -Pattern "fetch\(|https?\.(get|request)|XMLHttpRequest|WebSocket|sendBeacon|child_process|eval\(|new Function"
+Select-String -Path server.js,index.html,app.js,chars.js,qr.js,hook\sep-duyet.js,hook\cai-hook.js,extension\extension.js -Pattern "fetch\(|https?\.(get|request)|XMLHttpRequest|WebSocket|sendBeacon|child_process|eval\(|new Function"
 # 2. Giao diện không có URL ngoài (chỉ được có namespace http://www.w3.org/2000/svg)
 Select-String -Path index.html,app.js,chars.js,qr.js -Pattern "https?://"
 # 3. Cổng đang nghe: 127.0.0.1:4747; thêm <IP wifi>:4748 CHỈ khi đang bật chia sẻ điện thoại
@@ -164,9 +200,11 @@ curl.exe -s -o NUL -w "%{http_code}`n" -H "Origin: http://evil.com" http://127.0
 curl.exe -s -o NUL -w "%{http_code}`n" -X POST -H "Content-Type: application/json" -d "{}" http://127.0.0.1:4747/api/phone
 # 6. Tắt session từ trang lạ / thiếu header (phải ra 403); server cũ chưa có nút ⏻ thì ra 405
 curl.exe -s -o NUL -w "%{http_code}`n" -X POST -H "Content-Type: application/json" -d "{}" http://127.0.0.1:4747/api/close
+# 7. 🐃 Sếp từ trang lạ / thiếu header (phải ra 403)
+curl.exe -s -o NUL -w "%{http_code}`n" -X POST -H "Content-Type: application/json" -d "{}" http://127.0.0.1:4747/api/duyet
 ```
 
-Kết quả mong đợi của (1): `fetch(` trong `app.js` chỉ gọi `/api/office`, `/api/history`, `/api/session`, `/api/phone`, `/api/close` (nút ⏻ tắt session) cùng origin (CSP `connect-src 'self'` chặn mọi đích khác); `child_process` trong `extension.js` chỉ để chạy `node server.js`. `server.js` dùng `http.createServer` (lắng nghe), không có `http.get` / `http.request`; `crypto` chỉ để sinh và so mã bí mật.
+Kết quả mong đợi của (1): `fetch(` trong `app.js` chỉ gọi `/api/office`, `/api/history`, `/api/session`, `/api/phone`, `/api/close` (nút ⏻ tắt session), `/api/duyet` (🐃 Sếp) cùng origin (CSP `connect-src 'self'` chặn mọi đích khác); `child_process` trong `extension.js` chỉ để chạy `node server.js`. `server.js` dùng `http.createServer` (lắng nghe), không có `http.get` / `http.request`; `crypto` chỉ để sinh và so mã bí mật / mã câu hỏi. `hook/sep-duyet.js` chỉ đọc / ghi file trong `.duyet/` và ĐỌC log của session; `hook/cai-hook.js` chỉ đọc / ghi `settings.json` (có sao lưu).
 
 Khi đang bật chia sẻ, kiểm thêm cổng điện thoại (thay `<IP>`): không mã → 403; `/?k=sai` → 403; `/api/phone` có cookie → 404; `POST` → 405; Host lạ → 403.
 
@@ -189,3 +227,4 @@ Thêm: `/server.js` hoặc đường dẫn có `..` phải ra 404 (server chỉ 
 - Session không còn chạy thì không tính token riêng (tab Lịch sử chỉ hiện dung lượng file); token của chúng vẫn được cộng vào "hôm nay" nếu có hoạt động trong ngày.
 - Nếu cửa sổ VS Code đã khởi động server bị đóng, các nơi khác đang xem (kể cả điện thoại) sẽ báo "mất kết nối server". Chạy lại `Session Hub: Open` ở cửa sổ còn lại.
 - Trong webview, thông báo desktop của trình duyệt không dùng được; thay bằng thông báo VS Code.
+- 🐃 Sếp: chưa duyệt được kế hoạch (`ExitPlanMode`) trên Hub; điện thoại chỉ xem. Phần hook dựa trên tài liệu hooks hiện tại của Claude Code (`PermissionRequest`, `PreToolUse` + `updatedInput.answers`, `Stop` + `decision: block`) và bản ghi `queue-operation` trong log; Claude Code đổi cách này thì có thể cần cập nhật. Tối đa `timeout` của hook tài liệu không ghi (mẫu đặt 3600 giây cho `Stop`).

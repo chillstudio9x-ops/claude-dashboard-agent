@@ -1,0 +1,39 @@
+{
+  "hooks": {
+    "PermissionRequest": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"C:/DUONG/DAN/TOI/session-hub/hook/sep-duyet.js\"",
+            "timeout": 300
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"C:/DUONG/DAN/TOI/session-hub/hook/sep-duyet.js\"",
+            "timeout": 300
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"C:/DUONG/DAN/TOI/session-hub/hook/sep-duyet.js\"",
+            "timeout": 3600
+          }
+        ]
+      }
+    ]
+  }
+}

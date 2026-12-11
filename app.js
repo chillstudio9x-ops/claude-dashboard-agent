@@ -85,7 +85,89 @@
     b.addEventListener('mouseenter', function () { var s = getS(); if (s && !b.classList.contains('armed')) b.title = 'Tắt nhanh session này (tắt tiến trình claude' + (s.live ? ' pid ' + s.live.pid : '') + ').\nBấm 2 lần để xác nhận. Tab VS Code của session sẽ báo tiến trình đã dừng; log vẫn còn, mở lại được bằng --resume / lịch sử.'; });
     return b;
   }
-  function alertLine(msg) { var st = $('status'); if (st) { st.className = 'err'; st.textContent = 'tắt lỗi'; st.title = msg; } if (window.console) console.error(msg); }
+  // Sếp duyệt (hook PermissionRequest qua hộp thư .duyet/): Cho phép 1 lần / Từ chối kèm lý do / Để VS Code hỏi
+  function duyetPost(payload) {
+    return fetch('/api/duyet', { method: 'POST', cache: 'no-store', headers: { 'X-Session-Hub': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+      .then(function (r) {
+        if ((r.status === 404 || r.status === 405) && !/json/.test(r.headers.get('content-type') || '')) throw new Error('Server đang chạy bản cũ: chạy "Close Session Hub.cmd" rồi "Open Session Hub.cmd" một lần.');
+        return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Lỗi ' + r.status); return j; });
+      });
+  }
+  // ❓ Sếp chọn đáp án cho AskUserQuestion (hook PreToolUse): mỗi lựa chọn là một nút; có ô "Khác" để gõ đáp án riêng
+  function questionBox(s) {
+    var a = s.ask, box = el('div', 'duyetbox qbox'), qs = a.questions || [], pick = qs.map(function () { return []; }), other = [];
+    var send = el('button', 'ok', '✔ Gửi trả lời'), ps = el('button', 'ps', '↩ Để VS Code hỏi'), msg = el('div', 'msg why');
+    function answers() { return qs.map(function (q, i) { var o = other[i].value.trim(), p = pick[i].slice(); if (o) p.push(o); return p.join(', '); }); }
+    function sync() { send.disabled = answers().some(function (v) { return !v; }); }
+    qs.forEach(function (q, i) {
+      var qd = el('div', 'qq');
+      qd.appendChild(el('div', 'qt', (q.header ? '[' + q.header + '] ' : '') + q.q + (q.multi ? ' (chọn nhiều)' : '')));
+      var row = el('div', 'row'), btns = [];
+      (q.options || []).forEach(function (o) {
+        var b = el('button', 'opt', o.label); b.type = 'button'; if (o.desc) b.title = o.desc;
+        b.addEventListener('click', function () {
+          var k = pick[i].indexOf(o.label);
+          if (q.multi) { if (k >= 0) pick[i].splice(k, 1); else pick[i].push(o.label); }
+          else { pick[i] = k >= 0 ? [] : [o.label]; other[i].value = ''; }
+          btns.forEach(function (x) { x.classList.toggle('on', pick[i].indexOf(x.textContent) >= 0); });
+          sync();
+          if (!q.multi && qs.length === 1 && pick[0].length) go('answer'); // 1 câu, chọn 1: bấm là gửi luôn
+        });
+        btns.push(b); row.appendChild(b);
+      });
+      qd.appendChild(row);
+      if (q.options && q.options.some(function (o) { return o.desc; })) q.options.forEach(function (o) { if (o.desc) qd.appendChild(el('div', 'why', o.label + ': ' + o.desc)); });
+      var inp = el('input'); inp.type = 'text'; inp.maxLength = 500; inp.placeholder = 'Khác: gõ đáp án riêng…';
+      inp.addEventListener('input', function () { if (!q.multi && inp.value.trim()) { pick[i] = []; btns.forEach(function (x) { x.classList.remove('on'); }); } sync(); });
+      inp.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && !send.disabled) go('answer'); });
+      other[i] = inp; qd.appendChild(inp);
+      box.appendChild(qd);
+    });
+    function go(behavior) {
+      [send, ps].forEach(function (b) { b.disabled = true; });
+      msg.className = 'msg why'; msg.textContent = 'Đang gửi…';
+      var p = { rid: a.rid, behavior: behavior }; if (behavior === 'answer') p.answers = answers();
+      duyetPost(p)
+        .then(function () { msg.textContent = behavior === 'answer' ? '✓ Đã trả lời' : '✓ Đã trả về VS Code'; if (window.hubRefresh) window.hubRefresh(); })
+        .catch(function (e) { msg.className = 'msg err'; msg.textContent = e.message; ps.disabled = false; sync(); });
+    }
+    send.type = ps.type = 'button';
+    send.addEventListener('click', function () { go('answer'); });
+    ps.addEventListener('click', function () { go('pass'); });
+    ps.title = 'Không chọn ở đây: hộp chọn hiện trong VS Code';
+    var r = el('div', 'row'); if (!(qs.length === 1 && !qs[0].multi)) r.appendChild(send); r.appendChild(ps);
+    box.appendChild(r); box.appendChild(msg);
+    sync();
+    box.appendChild(el('div', 'why', '❓ Sếp chọn ngay tại đây' + (a.until ? ' · quá ' + new Date(a.until).toLocaleTimeString('vi-VN') + ' thì VS Code tự hỏi' : '')));
+    return box;
+  }
+  function duyetBox(s) {
+    if (s.ask && s.ask.kind === 'question') return questionBox(s);
+    var a = s.ask, box = el('div', 'duyetbox');
+    box.appendChild(el('div', 'why', '🐃 Sếp duyệt ngay tại đây' + (a.until ? ' · hết hạn lúc ' + new Date(a.until).toLocaleTimeString('vi-VN') + ' (quá hạn thì VS Code tự hỏi)' : '') + (a.mode && a.mode !== 'default' ? ' · chế độ ' + a.mode : '')));
+    var r1 = el('div', 'row'), ok = el('button', 'ok', '✔ Cho phép (1 lần)'), no = el('button', 'no', '✖ Từ chối'), ps = el('button', 'ps', '↩ Để VS Code hỏi');
+    var inp = el('input'); inp.type = 'text'; inp.maxLength = 500; inp.placeholder = 'Lý do từ chối / dặn Claude làm khác (không bắt buộc)';
+    var msg = el('div', 'msg why'), btns = [ok, no, ps];
+    ok.title = 'Cho phép đúng lần này (không thêm luật quyền vào settings)';
+    no.title = 'Từ chối; lý do (nếu có) được gửi cho Claude';
+    ps.title = 'Không quyết ở đây: trả câu hỏi về hộp thoại của Claude Code / VS Code';
+    function go(behavior) {
+      btns.forEach(function (b) { b.disabled = true; b.type = 'button'; });
+      msg.className = 'msg why'; msg.textContent = 'Đang gửi…';
+      duyetPost({ rid: a.rid, behavior: behavior, message: behavior === 'deny' ? inp.value : '' })
+        .then(function () { msg.textContent = { allow: '✓ Đã cho phép', deny: '✓ Đã từ chối', pass: '✓ Đã trả về VS Code' }[behavior]; if (window.hubRefresh) window.hubRefresh(); })
+        .catch(function (e) { msg.className = 'msg err'; msg.textContent = e.message; btns.forEach(function (b) { b.disabled = false; }); });
+    }
+    ok.addEventListener('click', function () { go('allow'); });
+    no.addEventListener('click', function () { go('deny'); });
+    ps.addEventListener('click', function () { go('pass'); });
+    inp.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && inp.value.trim()) go('deny'); });
+    btns.forEach(function (b) { b.type = 'button'; });
+    r1.appendChild(ok); r1.appendChild(no); r1.appendChild(ps);
+    box.appendChild(r1); box.appendChild(inp); box.appendChild(msg);
+    return box;
+  }
+  function alertLine(msg, label) { var st = $('status'); if (st) { st.className = 'err'; st.textContent = label || 'tắt lỗi'; st.title = msg; } if (window.console) console.error(msg); }
   function sameOrder(parent, els) {
     if (parent.children.length !== els.length) return false;
     for (var i = 0; i < els.length; i++) if (parent.children[i] !== els[i]) return false;
@@ -289,6 +371,11 @@
     o.bossEl.title = 'Bạn: đứng giám sát văn phòng';
     o.cam.appendChild(o.bossEl);
     o.bbub = el('div', 'bbub'); o.bbub.style.display = 'none'; o.cam.appendChild(o.bbub);
+    if (!REMOTE) { // 💬 Sếp giao việc cho nhân viên phòng này
+      o.bchat = el('button', 'bchat', '💬'); o.bchat.appendChild(el('span', 'lb', ' Giao việc')); o.bchat.type = 'button'; o.bchat.title = 'Sếp giao việc / chat với nhân viên phòng này';
+      o.bchat.addEventListener('click', function (e) { e.stopPropagation(); sepChat.open(key); });
+      o.cam.appendChild(o.bchat);
+    }
     o.desksEl = el('div', 'desks'); o.cam.appendChild(o.desksEl);
     // nhãn tên văn phòng góc trái
     o.head = el('div', 'ohead');
@@ -496,14 +583,14 @@
       r.kind = 'Đang chờ anh'; r.cls += ' ask'; r.live = '⏳ CHỜ';
       var a = s.ask || {};
       r.frag.appendChild(el('div', 'qt', (a.kind === 'question' ? '❓ ' : a.kind === 'permission' ? '🔐 ' : '❓ ') + (a.title || 'Đang chờ anh')));
-      if (a.kind === 'question') (a.questions || []).forEach(function (q) {
+      if (a.kind === 'question' && !(full && a.rid && !REMOTE)) (a.questions || []).forEach(function (q) {
         r.frag.appendChild(el('div', null, (q.header ? '[' + q.header + '] ' : '') + q.q + (q.multi ? ' (chọn nhiều)' : '')));
         (q.options || []).forEach(function (o, i) { var op = el('div', 'op', (i + 1) + '. ' + o.label); if (full && o.desc) op.appendChild(el('div', 'why', o.desc)); r.frag.appendChild(op); });
       });
       else if (a.kind === 'permission') { if (a.desc) r.frag.appendChild(el('div', null, a.desc)); r.frag.appendChild(el('pre', null, a.text || '')); }
       else if (a.kind === 'plan') r.frag.appendChild(md(a.text || ''));
       else if (a.text) r.frag.appendChild(md(a.text));
-      r.frag.appendChild(el('div', 'why', 'Trả lời trong Claude Code · đã chờ ' + ago(data.now - s.lastActive)));
+      r.frag.appendChild(el('div', 'why', (a.rid && !REMOTE ? (full ? 'Hook đang chờ' : a.kind === 'question' ? '❓ Bấm vào bàn để chọn ngay trên Hub' : '🐃 Bấm vào bàn để Sếp duyệt ngay') : 'Trả lời trong Claude Code') + ' · đã chờ ' + ago(data.now - (a.at || s.lastActive))));
       return r;
     }
     if (s.state === 'working') {
@@ -592,6 +679,7 @@
     var need = g.list.filter(function (s) { return s.state === 'needs-you'; });
     o.needList = need;
     o.bossEl.classList.toggle('need', need.length > 0);
+    if (o.bchat) { var held = g.list.filter(function (s) { return s.lenh && s.lenh.cho; }).length; o.bchat.classList.toggle('live', held > 0); o.bchat.title = held ? held + ' nhân viên đang chờ lệnh Sếp · bấm để chat' : 'Sếp giao việc / chat với nhân viên phòng này'; }
     var key = need.length ? 'need|' + o.bbUp + need.map(function (s) { return s.id + askShort(s); }).join('|') : '';
     if (o.bbKey === key) return;
     o.bbKey = key; o.bbub.style.display = key ? '' : 'none';
@@ -631,14 +719,14 @@
     var sb = Math.round(Math.min(deskTop + 30, R - 48 - 70));
     var bb = Math.round(fl * 0.55), bh = Math.min(bh0, R - bb - 40);
     // bong bóng Sếp: trên đầu nếu còn chỗ, không thì bên trái
-    var up = R - 46 - (bb + bh * 0.95) >= 74;
+    var up = R - 46 - (bb + bh * 0.95 + 30) >= 74; // chừa chỗ cho nút 💬 trên đầu Sếp
     var key = [fl, sb, bh, up].join();
     if (o.splitKey !== key) {
       o.splitKey = key;
       o.el.style.setProperty('--fl', fl + 'px'); o.el.style.setProperty('--sb', sb + 'px');
       o.el.style.setProperty('--bb', bb + 'px'); o.el.style.setProperty('--bh', bh + 'px');
       o.el.style.setProperty('--bbr', up ? '1%' : 'calc(' + Math.round(bh * 120 / 214) + 'px + 1.5%)');
-      o.el.style.setProperty('--bbb', (up ? Math.round(bb + bh * 0.95) : Math.round(bb + bh * 0.55)) + 'px');
+      o.el.style.setProperty('--bbb', (up ? Math.round(bb + bh * 0.95 + 30) : Math.round(bb + bh * 0.55)) + 'px');
       o.bbUp = up; o.bbKey = null;
       // hình pixel hiện nhỏ hơn ~1,25 lần lưới thì khử răng cưa (crispEdges làm mất nét mảnh)
       o.el.classList.toggle('aa', h / 114 < 1.25); o.el.classList.toggle('aab', bh / 144 < 1.25);
@@ -957,6 +1045,183 @@
     pose('sleep'); setTimeout(next, 6000);
   })();
 
+  // ===== 💬 Sếp Trâu giao việc: cửa sổ chat (chỉ trên máy này) =====
+  // Lệnh đi qua hộp thư .duyet/ + hook Stop. 🐃 bật và trang đang mở → nhân viên xong lượt thì tự "giữ máy" chờ Sếp:
+  // gửi là Claude làm ngay; anh gõ trong VS Code thì hook nhả. Session nghỉ từ trước: lệnh chờ tới lượt sau.
+  var sepChat = (function () {
+    var dlg = $('sepDlg');
+    if (REMOTE || !dlg) return { open: function () {}, render: function () {} };
+    var lst = $('sepList'), log = $('sepLog'), stt = $('sepStt'), ta = $('sepTa'), btn = $('sepSend'), head = $('sepHead'), askEl = $('sepAsk');
+    var okey = null, sid = null, det = {}, logKey = '', listKey = '', sttKey = '', askRid = '?', busy = false, fetching = false, fetchKey = {}, err = '', errT = null;
+    function hm(t) { return new Date(t).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }); }
+    function members() { return data ? data.office.filter(function (s) { return s.live && officeKey(s) === okey; }) : []; }
+    function cur() { return sid ? findSession(sid) : null; }
+    function pickDefault(list) {
+      var p = list.filter(function (s) { return s.id === selected; })[0] || list.filter(function (s) { return s.state === 'needs-you'; })[0] ||
+        list.filter(function (s) { return s.lenh && s.lenh.cho; })[0] || list.slice().sort(function (a, b) { return b.lastActive - a.lastActive; })[0];
+      return p ? p.id : null;
+    }
+    function reset() { logKey = listKey = sttKey = ''; askRid = '?'; }
+    function open(key) { okey = key; sid = pickDefault(members()); reset(); err = ''; dlg.classList.add('on'); render(); setTimeout(function () { ta.focus(); }, 50); }
+    function close() { dlg.classList.remove('on'); okey = null; }
+    function showErr(t) { err = t; sttKey = ''; clearTimeout(errT); errT = setTimeout(function () { err = ''; sttKey = ''; render(); }, 6000); render(); }
+    function post(p) { return duyetPost(p).then(function (j) { if (window.hubRefresh) window.hubRefresh(); return j; }); }
+    function loadChat(s) { // hội thoại: hỏi lại /api/session mỗi khi log / lệnh đổi
+      var l = s.lenh || {}, k = s.id + '|' + s.lastActive + '|' + (l.last ? l.last.at : '') + '|' + (l.q ? l.q.id : '') + '|' + s.state;
+      if (fetching || fetchKey[s.id] === k) return;
+      fetching = true;
+      fetch('/api/session?id=' + encodeURIComponent(s.id), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) { if (d) { det[s.id] = d; fetchKey[s.id] = k; } }).catch(function () {})
+        .then(function () { fetching = false; if (okey) render(); });
+    }
+    function renderList(list) {
+      var k = list.map(function (s) { return s.id + s.state + (s.lenh && s.lenh.cho ? 'c' : '') + (s.id === sid ? '*' : ''); }).join('|');
+      if (k === listKey) return; listKey = k;
+      lst.style.display = list.length > 1 ? '' : 'none';
+      lst.replaceChildren.apply(lst, list.map(function (s) {
+        var b = el('button', s.id === sid ? 'on' : ''); b.type = 'button';
+        b.appendChild(el('i', 'dt ' + (s.lenh && s.lenh.cho ? 'ready' : s.state)));
+        b.appendChild(el('span', null, nick(s) + ' · ' + (s.aiTitle || s.title)));
+        b.title = (s.aiTitle || s.title) + '\n' + (s.why || STATE_LABEL[s.state]);
+        b.addEventListener('click', function () { sid = s.id; reset(); render(); ta.focus(); });
+        return b;
+      }));
+    }
+    function renderLog(s) {
+      var d = det[s.id], chat = d && d.chat ? d.chat : null, sep = d && d.sep ? d.sep : [], q = s.lenh && s.lenh.q;
+      var k = s.id + '|' + (chat ? chat.length + '|' + JSON.stringify(chat[chat.length - 1]) : '-') + '|' + JSON.stringify(sep.map(function (x) { return x.givenAt; })) + '|' + (q ? q.id : '');
+      if (k === logKey) return; logKey = k;
+      var nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+      var f = document.createDocumentFragment();
+      if (!chat) { log.replaceChildren(el('div', 'why', 'Đang tải hội thoại…')); return; }
+      // lệnh Sếp đã giao: chèn theo giờ giao (bỏ nếu log đã có đúng tin đó); lệnh chưa giao hiện cuối với nhãn "chờ giao"
+      var all = chat.map(function (m) { return { m: m, t: m.ts || 0 }; });
+      sep.forEach(function (x) {
+        if (!x.givenAt) return;
+        var dup = chat.some(function (m) { return m.role === 'user' && m.text && m.text.indexOf(x.text.slice(0, 80)) >= 0; });
+        if (!dup) all.push({ m: { role: 'sep', text: x.text, ts: x.givenAt }, t: x.givenAt });
+      });
+      all.sort(function (a, b) { return a.t - b.t; });
+      if (q) all.push({ m: { role: 'sep', text: q.text, ts: q.at, wait: true }, t: q.at });
+      if (!all.length) f.appendChild(el('div', 'why', '(chưa có hội thoại)'));
+      all.forEach(function (o) {
+        var m = o.m, b;
+        if (m.role === 'assistant') { b = el('div', 'm assistant'); b.appendChild(md(m.text)); }
+        else if (m.role === 'tools') { b = el('div', 'm tool', '⚙ ' + m.text + (m.n > 1 ? '  (+' + (m.n - 1) + ' bước)' : '')); b.title = m.text; }
+        else {
+          b = el('div', 'm user' + (m.role === 'sep' ? ' sep' : '') + (m.wait ? ' wait' : ''), m.text);
+          if (m.role === 'sep') b.appendChild(el('div', 'tg', m.wait ? '⏳ chờ giao · gửi lúc ' + hm(m.ts) : '✓ gửi từ Hub · ' + hm(m.ts)));
+        }
+        if (m.ts && m.role !== 'tools' && m.role !== 'sep') b.title = hm(m.ts);
+        f.appendChild(b);
+      });
+      log.replaceChildren(f);
+      if (nearBottom || log.dataset.sid !== s.id) log.scrollTop = log.scrollHeight;
+      log.dataset.sid = s.id;
+    }
+    function renderAsk(s) {
+      var rid = s.state === 'needs-you' && s.ask ? (s.ask.rid || 'x' + JSON.stringify(s.ask.title)) : null;
+      if (rid === askRid) return; askRid = rid;
+      if (!rid) { askEl.replaceChildren(); return; }
+      var ab = el('div', 'askbox'); ab.appendChild(screenOf(s, true).frag); if (s.ask.rid) ab.appendChild(duyetBox(s));
+      askEl.replaceChildren(ab);
+      log.scrollTop = log.scrollHeight;
+    }
+    function renderStatus(s) {
+      var on = !!(data.duyet && data.duyet.on), avail = !data.duyet || data.duyet.available, l = s.lenh || {};
+      var k = [on, avail, s.state, s.id, s.activity, s.ask && s.ask.rid, !!l.cho, l.q && l.q.id, busy, err].join('|');
+      if (k === sttKey) return; sttKey = k;
+      var f = [], cls = '';
+      if (err) { f.push(el('span', null, '⚠ ' + err)); cls = 'err'; }
+      else if (!avail) f.push(el('span', null, 'Server thử: không có hộp thư.'));
+      else if (!on) {
+        f.push(el('span', null, '🐃 Sếp đang tắt.'));
+        var b = el('button', null, 'Bật'); b.type = 'button';
+        b.addEventListener('click', function () { post({ on: true }).then(function () { data.duyet.on = true; sttKey = ''; render(); }).catch(function (e) { showErr(e.message); }); });
+        f.push(b);
+      } else if (s.state === 'needs-you') { f.push(el('span', null, s.ask && s.ask.rid ? (s.ask.kind === 'question' ? '❓ Claude hỏi anh: chọn ngay ở trên.' : '🔐 Claude xin quyền: duyệt ngay ở trên.') : '❓ Claude đang hỏi: trả lời trong VS Code.')); cls = 'need'; }
+      else if (l.cho) { f.push(el('span', null, '✓ Sẵn sàng: gửi là Claude làm ngay.')); cls = 'ready'; }
+      else if (s.state === 'working') { f.push(el('span', null, '● Claude đang làm' + (s.activity ? ': ' + s.activity : '') + ' ')); f.push(el('i', 'dots', '…')); cls = 'work'; }
+      else f.push(el('span', null, '💤 Đang nghỉ: tin sẽ tới khi Claude làm xong việc kế tiếp. Gõ một tin trong VS Code để nối máy với Hub, từ lần sau gửi là tới ngay.'));
+      if (l.q && !err) {
+        var h = el('button', null, 'Huỷ tin chờ'); h.type = 'button';
+        h.addEventListener('click', function () { post({ huy: s.id }).catch(function (e) { showErr(e.message); }); });
+        f.push(h);
+      }
+      stt.className = cls; stt.replaceChildren.apply(stt, f);
+      btn.disabled = busy || !on || !avail;
+    }
+    function render() {
+      if (!okey || !data) return;
+      var list = members();
+      if (!list.some(function (s) { return s.id === sid; })) { sid = pickDefault(list); reset(); }
+      var s = cur();
+      head.textContent = s ? nick(s) + ' · ' + (s.aiTitle || s.title) : (list.length ? '' : 'phòng này không còn session nào chạy');
+      ta.placeholder = s ? 'Nhắn cho ' + nick(s) + '… (Enter gửi, Shift+Enter xuống dòng)' : '';
+      renderList(list);
+      if (!s) { log.replaceChildren(el('div', 'why', 'Không có session đang chạy để giao việc.')); stt.replaceChildren(); askEl.replaceChildren(); btn.disabled = true; return; }
+      loadChat(s); renderLog(s); renderAsk(s); renderStatus(s);
+    }
+    function send() {
+      var s = cur(), text = ta.value.trim();
+      if (!s || !text || busy) return;
+      busy = true; sttKey = ''; render();
+      post({ lenh: { sid: s.id, text: text } })
+        .then(function () { ta.value = ''; delete fetchKey[s.id]; })
+        .catch(function (e) { showErr(e.message); })
+        .then(function () { busy = false; sttKey = ''; render(); ta.focus(); });
+    }
+    btn.addEventListener('click', send);
+    ta.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
+    $('sepX').addEventListener('click', close);
+    dlg.addEventListener('click', function (e) { if (e.target === dlg) close(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && okey) close(); });
+    return { open: open, render: render };
+  })();
+
+  // ===== Công tắc 🐃 Sếp duyệt (chỉ trên máy này) =====
+  (function () {
+    var b = $('btnDuyet');
+    if (!b) return;
+    if (REMOTE) { b.style.display = 'none'; return; }
+    var busy = false;
+    function sync() {
+      var d = data && data.duyet, on = !!(d && d.on), avail = !d || d.available;
+      var wait = on && data.office.some(function (s) { return s.ask && s.ask.rid; });
+      b.classList.toggle('on', on && !wait); b.classList.toggle('warn', wait);
+      b.disabled = !avail;
+      if (!busy) b.textContent = wait ? '🐃 Chờ duyệt!' : on ? '🐃 Sếp: BẬT' : '🐃 Sếp: tắt';
+      b.title = !avail ? 'Server thử: không có hộp thư duyệt' : !d ? 'Sếp duyệt: server bản cũ, cần Tắt / Mở lại server' :
+        on ? (wait ? 'Có câu xin quyền chờ Sếp duyệt: bấm vào bàn đang chờ. ' : '') + 'Sếp duyệt ĐANG BẬT: câu xin quyền của Claude hiện ở đây (VS Code vẫn có thể hỏi song song). Bấm để tắt.' :
+        'Sếp đang TẮT. Bấm để bật: câu xin quyền của Claude hiện ở đây để Cho phép / Từ chối, và giao lệnh qua 💬 trên đầu Sếp Trâu (hook hook/sep-duyet.js).';
+    }
+    window.hubDuyetBtn = sync;
+    b.addEventListener('click', function () {
+      if (busy) return;
+      var d = data && data.duyet;
+      if (!d) { alertLine('Server đang chạy bản cũ: chạy "Close Session Hub.cmd" rồi "Open Session Hub.cmd" một lần.', 'duyệt lỗi'); return; }
+      busy = true; b.textContent = '…';
+      duyetPost({ on: !d.on })
+        .then(function (j) { d.on = j.on; sync(); if (window.hubRefresh) window.hubRefresh(); })
+        .catch(function (e) { alertLine(e.message, 'duyệt lỗi'); })
+        .then(function () { busy = false; sync(); });
+    });
+  })();
+
+  // ===== ? Hướng dẫn nhanh: tự mở lần đầu (lưu trong trình duyệt), nút ? mở lại =====
+  (function () {
+    var dlg = $('helpDlg'), b = $('btnHelp');
+    if (!dlg || !b) return;
+    function open() { dlg.classList.add('on'); }
+    function close() { dlg.classList.remove('on'); try { localStorage.setItem('hub.helpSeen', '1'); } catch (e) { /* bỏ qua */ } }
+    b.addEventListener('click', open);
+    $('helpX').addEventListener('click', close);
+    dlg.addEventListener('click', function (e) { if (e.target === dlg) close(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && dlg.classList.contains('on')) close(); });
+    var seen = null; try { seen = localStorage.getItem('hub.helpSeen'); } catch (e) { /* bỏ qua */ }
+    if (!seen) setTimeout(open, 600);
+  })();
+
   // ===== Xem trên điện thoại qua wifi (nút 📱, chỉ trên máy này) =====
   (function () {
     if (REMOTE) return;
@@ -1114,7 +1379,7 @@
     var f = document.createDocumentFragment();
     if (s.state === 'needs-you' && s.ask) {
       f.appendChild(el('h4', null, 'Đang chờ anh'));
-      var ab = el('div', 'askbox'); ab.appendChild(screenOf(s, true).frag); f.appendChild(ab);
+      var ab = el('div', 'askbox'); ab.appendChild(screenOf(s, true).frag); if (s.ask.rid && !REMOTE) ab.appendChild(duyetBox(s)); f.appendChild(ab);
     }
     var kv = el('div', 'kv');
     function row(k, v) { if (v == null || v === '') return; kv.appendChild(el('div', null, k)); kv.appendChild(el('div', null, v)); }
@@ -1278,6 +1543,8 @@
         var ev = check(next);
         data = next;
         renderHeader();
+        if (window.hubDuyetBtn) window.hubDuyetBtn();
+        sepChat.render();
         if (tab === 'office' && !pointerHeld) renderOffice();
         renderTicker(false);
         renderDrawer(false);

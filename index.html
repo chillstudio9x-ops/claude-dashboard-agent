@@ -441,10 +441,80 @@
   /* ===== Xem trên điện thoại: hộp thoại (máy tính) ===== */
   #btnPhone.on { border-color: var(--done); box-shadow: 0 0 8px rgba(63,220,143,.5); }
   #btnPhone.warn { border-color: var(--need); animation: needGlow 1.2s ease-in-out infinite; }
+  #btnDuyet.on { border-color: var(--done); box-shadow: 0 0 8px rgba(63,220,143,.5); }
+  #btnDuyet.warn { border-color: var(--need); animation: needGlow 1.2s ease-in-out infinite; }
+  /* Sếp duyệt trong ngăn chi tiết */
+  .duyetbox { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+  .duyetbox .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .duyetbox button { font-family: inherit; font-weight: 700; font-size: 12px; line-height: 1.6; padding: 3px 10px; border-radius: 6px; cursor: pointer; border: 1px solid; }
+  .duyetbox .ok { color: #062b18; background: #3fdc8f; border-color: #8ff0bf; }
+  .duyetbox .no { color: #fff; background: #c8323f; border-color: #ff6b78; }
+  .duyetbox .ps { color: #ece8ff; background: #2a2446; border-color: #4a4270; }
+  .duyetbox button:disabled { opacity: .6; cursor: default; }
+  .duyetbox input { flex: 1; min-width: 140px; font-family: inherit; font-size: 12px; line-height: 1.6; padding: 3px 8px; border-radius: 6px; border: 1px solid #4a4270; background: #17122c; color: #ece8ff; }
+  .duyetbox .msg { font-size: 12px; }
+  .qbox .qq { display: flex; flex-direction: column; gap: 5px; padding-bottom: 6px; border-bottom: 1px dashed #4a4270; }
+  .qbox .qt { font-weight: 700; }
+  .qbox .opt { color: var(--text); background: #2a2446; border-color: #6a5cc0; font-weight: 600; }
+  .qbox .opt:hover { border-color: var(--acc); }
+  .qbox .opt.on { background: var(--acc); border-color: #d6c9ff; color: #fff; }
+  /* ===== 💬 Sếp Trâu giao việc (bong bóng chat trên đầu Sếp + cửa sổ chat) ===== */
+  .bchat { position: absolute; z-index: 9; right: 1.2%; bottom: calc(var(--bb, 47%) + var(--bh, 37%) + 4px); padding: 1px 8px 1px 6px; border-radius: 12px 12px 12px 3px; font-size: 12px; font-weight: 800; line-height: 1.5;
+    background: #ffd84a; border: 2px solid #3a2a12; color: #3a2a12; box-shadow: 0 2px 0 #3a2a12; animation: bchatBob 2.4s steps(2) infinite; }
+  .bchat:hover { background: #ffe88a; border-color: #3a2a12; }
+  .office.small .bchat .lb { display: none; }
+  .bchat.live { background: #c8ffe2; }
+  .bchat.live::after { content: ''; position: absolute; right: -4px; top: -4px; width: 9px; height: 9px; border-radius: 50%; background: var(--done); border: 2px solid #3a2a12; }
+  @keyframes bchatBob { 50% { margin-top: -2px; } }
+  #sepDlg { position: fixed; inset: 0; z-index: 56; display: none; place-items: center; background: rgba(6,4,16,.7); backdrop-filter: blur(3px); }
+  #sepDlg.on { display: grid; }
+  #sepDlg .sd { width: min(860px, 96vw); height: min(760px, 94vh); display: flex; flex-direction: column; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 20px 60px rgba(0,0,0,.6); animation: pop .3s; overflow: hidden; }
+  #sepDlg .sdh { display: flex; align-items: center; gap: 8px; padding: 9px 14px; border-bottom: 1px solid var(--line); }
+  #sepDlg .sdh b { font-size: 14px; } #sepDlg .sdh .why { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #sepList { display: flex; gap: 6px; padding: 8px 14px; overflow-x: auto; border-bottom: 1px solid var(--line); flex-shrink: 0; }
+  #sepList button { display: flex; align-items: center; gap: 6px; max-width: 260px; font-size: 12px; padding: 3px 9px; }
+  #sepList button span { overflow: hidden; text-overflow: ellipsis; }
+  #sepList button.on { border-color: var(--acc); background: #3a2f6e; }
+  #sepList .dt { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--idle); }
+  #sepList .dt.needs-you { background: var(--need); } #sepList .dt.working { background: var(--work); } #sepList .dt.done { background: var(--done); }
+  #sepList .dt.ready { background: var(--done); box-shadow: 0 0 6px var(--done); }
+  #sepLog { flex: 1; overflow-y: auto; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; }
+  #sepLog .m { max-width: 86%; padding: 6px 10px; border-radius: 10px; font-size: 13px; word-break: break-word; }
+  #sepLog .m.user { align-self: flex-end; background: #3a2f6e; white-space: pre-wrap; }
+  #sepLog .m.assistant { align-self: flex-start; background: #fbf8ef; color: #2a2438; }
+  #sepLog .m.assistant code { background: #ebe6f5; border-radius: 3px; padding: 0 3px; font: 12px var(--mono); }
+  #sepLog .m.tool, #sepLog .m.result { align-self: flex-start; max-width: 100%; padding: 1px 10px; font: 11px var(--mono); color: #b9c0dc; background: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #sepLog .m.result.error { color: var(--err); }
+  #sepLog .m.sep { border: 1px solid #7a62d8; }
+  #sepLog .m.wait { opacity: .75; border-style: dashed; }
+  #sepLog .m .tg { font-size: 10px; color: #c9bff0; margin-top: 3px; text-align: right; }
+  #sepAsk:empty { display: none; } #sepAsk { margin: 0 14px 6px; }
+  #sepFoot { border-top: 1px solid var(--line); padding: 8px 14px 10px; display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+  #sepStt { font-size: 12px; color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-height: 18px; }
+  #sepStt.ready { color: var(--done); } #sepStt.work { color: var(--work); } #sepStt.need { color: var(--need); } #sepStt.err { color: var(--err); }
+  #sepStt .dots { font-style: normal; animation: dotBlink 1s steps(2) infinite; }
+  @keyframes dotBlink { 50% { opacity: .2; } }
+  #sepStt button { font-size: 12px; padding: 1px 8px; }
+  #sepFoot .row { display: flex; gap: 8px; align-items: flex-end; }
+  #sepTa { flex: 1; min-height: 44px; max-height: 180px; resize: vertical; font-family: inherit; font-size: 13px; line-height: 1.45; padding: 6px 9px; border-radius: 8px; border: 1px solid #4a4270; background: #17122c; color: #ece8ff; }
+  #sepSend { background: var(--acc); border-color: #b9a6ff; font-weight: 700; padding: 6px 14px; }
   #phBody .warnbox { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--need); background: rgba(255,159,46,.12); border-radius: 8px; padding: 8px 10px; }
   #phBody .warnbox b { color: var(--need); }
   #phBody .warnbox button { align-self: flex-start; }
   #phBody > button.stop { align-self: flex-start; }
+  #helpDlg { position: fixed; inset: 0; z-index: 57; display: none; place-items: center; background: rgba(6,4,16,.7); backdrop-filter: blur(3px); }
+  #helpDlg.on { display: grid; }
+  #helpDlg .hd2 { width: min(640px, 94vw); max-height: 92vh; overflow-y: auto; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 20px 60px rgba(0,0,0,.6); animation: pop .3s; }
+  #helpDlg .pdh { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); }
+  #helpDlg .pdh button { margin-left: auto; background: var(--acc); border-color: #b9a6ff; font-weight: 700; }
+  #helpDlg .hb { padding: 6px 16px 14px; font-size: 13px; line-height: 1.5; }
+  #helpDlg h5 { margin: 12px 0 4px; font-size: 13px; color: var(--neon); }
+  #helpDlg p, #helpDlg ul { margin: 4px 0; } #helpDlg ul { padding-left: 18px; } #helpDlg li { margin: 2px 0; }
+  #helpDlg code { background: #2a2446; border-radius: 4px; padding: 0 4px; font: 12px var(--mono); }
+  #helpDlg .hc { font-size: 11px; font-weight: 800; padding: 0 6px; border-radius: 6px; color: #120c24; }
+  #helpDlg .hc.need { background: var(--need); } #helpDlg .hc.work { background: var(--work); } #helpDlg .hc.done { background: var(--done); } #helpDlg .hc.idle { background: var(--idle); color: #fff; }
+  #btnHelp { font-weight: 800; min-width: 30px; }
+  body.remote #helpDlg .loc { display: none; }
   #phoneDlg { position: fixed; inset: 0; z-index: 55; display: none; place-items: center; background: rgba(6,4,16,.7); backdrop-filter: blur(3px); }
   #phoneDlg.on { display: grid; }
   #phoneDlg .pd { width: min(460px, 94vw); max-height: 92vh; overflow-y: auto; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 20px 60px rgba(0,0,0,.6); animation: pop .3s; }
@@ -463,7 +533,7 @@
   #phBody button.stop { background: #6a1f2a; border-color: var(--err); }
 
   /* ===== Trang mở từ điện thoại: chỉ xem ===== */
-  body.remote .vsw, body.remote a.vsb, body.remote .offb, body.remote #btnNotify, body.remote #btnPhone { display: none !important; }
+  body.remote .vsw, body.remote a.vsb, body.remote .offb, body.remote #btnNotify, body.remote #btnPhone, body.remote #btnDuyet, body.remote .duyetbox, body.remote .bchat, body.remote #sepDlg { display: none !important; }
 
   /* ===== Màn hẹp (điện thoại dọc): 1 văn phòng ở trên, danh sách thẻ ở dưới, cuộn cả trang ===== */
   @media (max-width: 760px) {
@@ -508,6 +578,8 @@
   <button type="button" id="btnSound"></button>
   <button type="button" id="btnNotify" title="Bật thông báo desktop">🔔</button>
   <button type="button" id="btnPhone" title="Xem trên điện thoại qua wifi">📱</button>
+  <button type="button" id="btnDuyet" title="Sếp duyệt quyền / giao lệnh từ đây">🐃 Sếp: tắt</button>
+  <button type="button" id="btnHelp" title="Hướng dẫn nhanh">?</button>
   <span id="status">…</span>
 </header>
 <div id="app">
@@ -518,6 +590,41 @@
 <div id="ticker"><span class="bell">🔔</span><span class="tx" id="tickerTx"></span></div><span id="catw"></span>
 <div id="zoom"><div id="zoomWin"><div id="zoomBar"><span class="dots3"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></span><span class="t" id="zoomTitle"></span><span class="sh" id="zoomShare"></span><button type="button" id="zoomX">Đóng</button></div><div id="zoomBody"></div></div></div>
 <aside id="drawer"><div class="dh" id="dh"></div><div class="db" id="db"></div></aside>
+<div id="sepDlg"><div class="sd">
+  <div class="sdh"><b>💬 Sếp Trâu giao việc</b><span class="why" id="sepHead"></span><button type="button" id="sepX">Đóng</button></div>
+  <div id="sepList"></div>
+  <div id="sepLog"></div>
+  <div id="sepAsk"></div>
+  <div id="sepFoot">
+    <div id="sepStt"></div>
+    <div class="row"><textarea id="sepTa" rows="2" maxlength="4000"></textarea><button type="button" id="sepSend" title="Gửi (Enter)">Gửi ➤</button></div>
+  </div>
+</div></div>
+<div id="helpDlg"><div class="hd2">
+  <div class="pdh"><b>? Hướng dẫn nhanh — Văn phòng 9.0</b><button type="button" id="helpX">Đã hiểu</button></div>
+  <div class="hb">
+    <section><h5>🏢 Đây là gì</h5>
+      <p>Mỗi <b>văn phòng</b> là một thư mục project. Mỗi <b>nhân viên</b> (con thú ngồi bàn) là một session Claude Code đang mở; <b>agent con</b> ngồi quanh bàn tròn phía sau. <b>Sếp Trâu</b> đứng góc phải là <b>bạn</b>. Danh sách bên phải là toàn bộ session đang chạy.</p></section>
+    <section><h5>🎨 Màu trạng thái</h5>
+      <p><span class="hc need">CHỜ ANH</span> Claude đang hỏi / xin quyền &nbsp; <span class="hc work">ĐANG LÀM</span> đang chạy &nbsp; <span class="hc done">XONG</span> vừa trả lời &nbsp; <span class="hc idle">NGỦ</span> lâu không hoạt động</p>
+      <p>Thanh <b>5H / 7D</b> trên cùng: hạn mức đã dùng trong 5 giờ / 7 ngày (rê chuột xem giờ hồi). ⚡ = token hôm nay, <b>ctx</b> = độ đầy ngữ cảnh của session.</p></section>
+    <section><h5>🖱 Bấm vào đâu</h5>
+      <ul><li><b>Bàn / thẻ việc</b> (hoặc nhấp đúp thẻ bên phải): mở ngăn chi tiết — câu hỏi đang chờ, câu trả lời gần nhất, các dòng cuối.</li>
+      <li><b>Màn hình treo tường</b>: phóng to xem lệnh / file đang sửa.</li>
+      <li><b>Tên nhóm</b> ở danh sách phải: ghim văn phòng (📌, tối đa 3).</li>
+      <li><b>⏻</b> trong ngăn chi tiết: tắt nhanh session (bấm 2 lần).</li>
+      <li>Tab <b>Lịch sử</b>: session đã đóng; ô <b>Lọc…</b> tìm theo tên / tiêu đề.</li></ul></section>
+    <section class="loc"><h5>🐃 Sếp điều khiển từ đây (chỉ trên máy này)</h5>
+      <ul><li>Nút <b>🐃 Sếp: BẬT / tắt</b> trên thanh trên (bật sẵn khi mở server).</li>
+      <li><b>Xin quyền</b>: bấm bàn đang "Xin quyền" → ✔ Cho phép / ✖ Từ chối / ↩ Để VS Code hỏi.</li>
+      <li><b>Câu hỏi có lựa chọn</b>: bấm nút đáp án ngay trên Hub.</li>
+      <li><b>💬 Giao việc</b> (nút vàng trên đầu Sếp): chat với nhân viên, <b>Enter</b> gửi. Nhân viên vừa trả lời xong sẽ "chờ lệnh Sếp" — nhắn là làm ngay; gõ trong VS Code thì tự nhả.</li>
+      <li>Cần cài hook một lần vào <code>~/.claude/settings.json</code> (mẫu <code>hook/settings-mau.json</code>, xem README). Chưa cài thì Hub chỉ để xem.</li></ul></section>
+    <section class="loc"><h5>🔔 Khác</h5>
+      <ul><li>🔊 âm báo khi có việc chờ / xong · 🔔 thông báo desktop · 📱 xem trên điện thoại cùng wifi (chỉ xem).</li></ul></section>
+    <p class="why">Mở lại hướng dẫn này bất cứ lúc nào bằng nút <b>?</b> trên thanh trên.</p>
+  </div>
+</div></div>
 <div id="phoneDlg"><div class="pd"><div class="pdh"><b>📱 Xem trên điện thoại qua wifi</b><button type="button" id="phX">Đóng</button></div><div id="phBody"></div></div></div>
 <script src="chars.js"></script>
 <script src="qr.js"></script>

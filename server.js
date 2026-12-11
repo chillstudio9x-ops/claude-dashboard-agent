@@ -2,13 +2,17 @@
 /*
  * Session Hub (dashboard_agent) — bảng điều khiển chung cho mọi session Claude Code.
  * - Chỉ ĐỌC file của Claude Code (.jsonl, sessions/*.json, subagents/*, ~/.claude.json). Không ghi, sửa, xóa.
- *   Hành động duy nhất lên Claude Code: nút ⏻ tắt tiến trình của session (POST /api/close, chỉ từ trang localhost).
+ *   Hành động lên Claude Code: nút ⏻ tắt tiến trình của session (POST /api/close, chỉ từ trang localhost);
+ *   Sếp duyệt / từ chối câu xin quyền qua hook hook/sep-duyet.js (POST /api/duyet, chỉ từ trang localhost, công tắc 🐃 tắt mặc định);
+ *   💬 Sếp giao lệnh: cùng hook, sự kiện Stop — lệnh chỉ tới Claude khi session xong lượt (hoặc đang "giữ máy").
  * - Chỉ bind 127.0.0.1, chặn Host / Origin lạ. Không gọi mạng ra ngoài.
  *   Ngoại lệ duy nhất: chế độ "xem trên điện thoại" — chỉ mở khi người dùng bấm Bật trên trang ở chính máy này
  *   (POST /api/phone từ localhost), nghe thêm 1 IP mạng nội bộ (192.168 / 10 / 172.16–31), cổng PORT + 1,
  *   bắt buộc mã bí mật ngẫu nhiên (đổi mỗi lần bật), chỉ GET, không có /api/phone. Tắt hoặc tắt server là đóng.
  * - Chỉ dùng module có sẵn của Node.
- * Ghi duy nhất: .server.json (pid, port) trong thư mục này, để extension / file .cmd biết server đang chạy.
+ * Ghi: .server.json (pid, port) để extension / file .cmd biết server đang chạy; .phone.json (mã điện thoại);
+ *   .duyet/bat.json (công tắc Sếp duyệt) và .duyet/ans-<rid>.json (trả lời cho hook), xoá req/ans của hook đã chết;
+ *   .duyet/lenh-<sid>.json (lệnh chờ giao), .duyet/xem.json (trang đang mở + session được giữ máy), xoá cho-<sid>.json của hook đã chết.
  *
  * API:
  *   GET /api/office          session đang chạy + agent con + token + hạn mức
@@ -17,6 +21,8 @@
  *   GET /app.js, /chars.js, /qr.js   mã giao diện (tách khỏi index.html)
  *   GET/POST /api/phone      (chỉ localhost) trạng thái / bật / tắt xem trên điện thoại qua wifi
  *   POST /api/close {id}     (chỉ localhost) tắt tiến trình claude của một session đang mở (nút ⏻)
+ *   POST /api/duyet {on} | {rid, behavior: allow|deny|pass, message}   (chỉ localhost) công tắc 🐃 / trả lời câu xin quyền
+ *                   {lenh:{sid,text}} | {huy: sid}   💬 Sếp giao lệnh / huỷ lệnh chờ (hook Stop)
  */
 const http = require('http'); // chỉ dùng để tạo server lắng nghe local, không gọi ra ngoài
 const fs = require('fs');
@@ -40,6 +46,7 @@ const TAIL_MAX = 2 * 1024 * 1024;
 const ACC_CHUNK = 8 * 1024 * 1024;   // đọc nối tiếp để cộng token, mỗi lần 8 MB
 const TAIL_ITEMS = 14;               // số dòng hội thoại cuối trả về
 const TEXT_MAX = 600;                // cắt ngắn mỗi dòng
+const CHAT_ITEMS = 40, CHAT_TEXT_MAX = 4000; // cửa sổ 💬 Sếp giao việc: tin nhắn hai bên (tool gộp thành 1 dòng)
 const STEPS_KEEP = 5;                // số bước tool cuối gửi cho bảng chính
 const STEP_MAX = 1200;               // cắt lệnh / diff
 const OUT_MAX = 1500;                // cắt kết quả tool
@@ -222,7 +229,7 @@ function lastPara(s, n) {
 }
 
 function analyzeTail(objs, sidechainOk) {
-  const t = { items: [], aiTitle: null, lastPrompt: null, cwd: null, lastConv: null, pendingTool: null, gitBranch: null, toolCount: 0, errorCount: 0,
+  const t = { items: [], chat: [], aiTitle: null, lastPrompt: null, cwd: null, lastConv: null, pendingTool: null, gitBranch: null, toolCount: 0, errorCount: 0,
     steps: [], lastAnswer: null, turnStart: null, turnTools: 0, lastErrorTs: null, compactTs: null };
   const pending = new Map();
   const stepById = new Map();
@@ -239,6 +246,7 @@ function analyzeTail(objs, sidechainOk) {
         if (b.type === 'text' && b.text && b.text.trim()) {
           const txt = b.text.trim();
           t.items.push({ role: 'assistant', text: cut(txt), ts });
+          t.chat.push({ role: 'assistant', text: cut(txt, CHAT_TEXT_MAX), ts });
           // các đoạn text liền nhau (không xen tool) là cùng một câu trả lời
           const prev = t.lastConv && t.lastConv.kind === 'assistant-text' && t.lastAnswer ? t.lastAnswer.text + '\n\n' : '';
           t.lastAnswer = { text: cut(prev + txt, ANSWER_MAX), ts };
@@ -247,6 +255,8 @@ function analyzeTail(objs, sidechainOk) {
           const sum = toolSummary(b);
           t.toolCount++; t.turnTools++;
           t.items.push({ role: 'tool', name: b.name || '?', text: sum, ts });
+          const lc = t.chat[t.chat.length - 1];
+          if (lc && lc.role === 'tools') { lc.n++; lc.text = (b.name || '?') + '  ' + sum; lc.ts = ts; } else t.chat.push({ role: 'tools', n: 1, text: (b.name || '?') + '  ' + sum, ts });
           const st = stepOf(b, ts);
           t.steps.push(st); stepById.set(b.id, st);
           if (t.steps.length > 40) t.steps.splice(0, t.steps.length - 40);
@@ -271,6 +281,7 @@ function analyzeTail(objs, sidechainOk) {
         const txt = userTextOf(o);
         if (!txt) continue;
         t.items.push({ role: 'user', text: cut(txt), ts });
+        t.chat.push({ role: 'user', text: cut(txt, CHAT_TEXT_MAX), ts });
         t.lastConv = { kind: 'user', ts };
         t.turnStart = ts; t.turnTools = 0;
       }
@@ -281,6 +292,7 @@ function analyzeTail(objs, sidechainOk) {
   }
   if (t.lastConv && t.lastConv.kind === 'tool-use' && pending.size) t.pendingTool = [...pending.values()].pop();
   t.items = t.items.slice(-TAIL_ITEMS);
+  t.chat = t.chat.slice(-CHAT_ITEMS);
   t.steps = t.steps.slice(-STEPS_KEEP);
   return t;
 }
@@ -420,6 +432,189 @@ function closeSession(id) {
   return { error: 'Session không còn tiến trình (có thể đã tắt)', code: 404 };
 }
 
+// ===== Sếp duyệt từ Session Hub (hook PermissionRequest) =====
+// Hộp thư bằng file trong .duyet/ (hook/sep-duyet.js ghi req-<rid>.json, server ghi ans-<rid>.json). Không gọi mạng.
+// Công tắc .duyet/bat.json {on, pid}: TẮT mỗi lần mở server; chỉ bật từ trang localhost. Server thử (NO_STATE) chỉ dùng
+// được khi có SESSION_HUB_DUYET_DIR riêng (không đụng hộp thư thật).
+const DUYET_DIR = process.env.SESSION_HUB_DUYET_DIR || (process.env.SESSION_HUB_NO_STATE ? null : path.join(APP_DIR, '.duyet'));
+const DUYET_MAX_AGE = 10 * 60 * 1000;
+const DUYET_VIEW_MS = 15 * 1000; // trang localhost hỏi /api/office trong 15 giây gần đây = Sếp đang xem
+const duyet = { on: false, seen: new Map(), lastView: 0 }; // seen: rid -> đã thấy session ở trạng thái waiting
+// Khi bật: tự quét mỗi 2 giây để nhả hook kịp thời cả lúc không ai mở trang
+setInterval(() => { if (duyet.on) { try { scan(); } catch { /* bỏ qua lượt này */ } } }, 2000).unref();
+function duyetSetOn(on) {
+  if (!DUYET_DIR) throw new Error('Server thử không có hộp thư duyệt');
+  fs.mkdirSync(DUYET_DIR, { recursive: true });
+  const f = path.join(DUYET_DIR, 'bat.json');
+  fs.writeFileSync(f + '.tmp', JSON.stringify({ on: !!on, pid: process.pid, at: Date.now() }));
+  fs.renameSync(f + '.tmp', f);
+  duyet.on = !!on;
+  if (!on) lenhClearAll();
+}
+function duyetOff() { // lúc tắt server: chỉ xoá công tắc của chính mình
+  if (!DUYET_DIR) return;
+  const f = path.join(DUYET_DIR, 'bat.json');
+  try { const j = JSON.parse(fs.readFileSync(f, 'utf8')); if (j.pid === process.pid) fs.unlinkSync(f); } catch { /* bỏ qua */ }
+}
+// Câu hỏi đang chờ, theo sessionId (câu mới nhất). Dọn câu của hook đã chết / quá cũ.
+function duyetRequests(now) {
+  const out = new Map();
+  if (!DUYET_DIR || !duyet.on) return out;
+  let names = [];
+  try { names = fs.readdirSync(DUYET_DIR); } catch { return out; }
+  for (const n of names) {
+    const m = /^req-([0-9a-f]{24})\.json$/.exec(n);
+    if (!m) continue;
+    const f = path.join(DUYET_DIR, n);
+    let r;
+    try { r = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { continue; }
+    if (!r || r.rid !== m[1] || !/^[0-9a-f-]{8,64}$/i.test(r.sessionId || '') || typeof r.tool !== 'string' ||
+        !pidAlive(r.hookPid) || now - (r.at || 0) > DUYET_MAX_AGE) {
+      try { fs.unlinkSync(f); } catch { /* bỏ qua */ }
+      try { fs.unlinkSync(path.join(DUYET_DIR, 'ans-' + m[1] + '.json')); } catch { /* bỏ qua */ }
+      duyet.seen.delete(m[1]);
+      continue;
+    }
+    if (fs.existsSync(path.join(DUYET_DIR, 'ans-' + r.rid + '.json'))) continue; // đã trả lời, chờ hook đọc
+    const old = out.get(r.sessionId);
+    if (!old || old.at < r.at) out.set(r.sessionId, r);
+  }
+  return out;
+}
+function duyetAnswer(rid, behavior, message, answers) {
+  if (!DUYET_DIR || !duyet.on) return { error: 'Chưa bật 🐃 Sếp duyệt', code: 409 };
+  if (!/^[0-9a-f]{24}$/.test(rid || '')) return { error: 'mã câu hỏi không hợp lệ', code: 400 };
+  if (!['allow', 'deny', 'pass', 'answer'].includes(behavior)) return { error: 'quyết định không hợp lệ', code: 400 };
+  const reqF = path.join(DUYET_DIR, 'req-' + rid + '.json');
+  if (!fs.existsSync(reqF)) return { error: 'Câu hỏi đã hết hạn hoặc đã được trả lời trong VS Code', code: 404 };
+  const ans = { behavior, message: cut(String(message || ''), 500), at: Date.now() };
+  if (behavior === 'answer' || behavior === 'allow' || behavior === 'deny') {
+    const r = readJ(reqF), isQ = !!r && r.kind === 'question';
+    if ((behavior === 'answer') !== isQ) return { error: isQ ? 'Câu hỏi cần chọn đáp án' : 'quyết định không hợp lệ', code: 400 };
+    if (isQ) { // đáp án theo thứ tự câu → ghép với chữ gốc đầy đủ của câu hỏi
+      const qs = r.input && Array.isArray(r.input.questions) ? r.input.questions : [];
+      if (!Array.isArray(answers) || answers.length !== qs.length) return { error: 'Cần trả lời đủ ' + qs.length + ' câu', code: 400 };
+      ans.answers = {};
+      for (let i = 0; i < qs.length; i++) {
+        const v = typeof answers[i] === 'string' ? answers[i].trim() : '';
+        if (!v || v.length > 1000 || typeof (qs[i] && qs[i].question) !== 'string') return { error: 'Câu ' + (i + 1) + ': chưa chọn đáp án', code: 400 };
+        ans.answers[qs[i].question] = v;
+      }
+    }
+  }
+  try {
+    fs.writeFileSync(path.join(DUYET_DIR, 'ans-' + rid + '.json'), JSON.stringify(ans), { flag: 'wx' });
+  } catch (e) { return { error: e.code === 'EEXIST' ? 'Câu hỏi này đã được trả lời' : 'Không ghi được trả lời: ' + e.code, code: 409 }; }
+  duyet.seen.delete(rid);
+  scanCache = { at: 0, result: null };
+  return { ok: true };
+}
+// Gắn câu hỏi vào session; anh đã trả lời trong VS Code (session hết "waiting") → nhả hook ngay
+function duyetApply(s, req) {
+  const L = s.live;
+  if (L && L.status === 'waiting') duyet.seen.set(req.rid, true);
+  else if (duyet.seen.get(req.rid)) { duyetAnswer(req.rid, 'pass'); return; }
+  const st = stepOf({ id: 'duyet-' + req.rid, name: req.tool, input: req.input }, req.at);
+  if (req.kind === 'question') {
+    s.state = 'needs-you'; s.guess = false;
+    s.why = 'Claude hỏi anh (chọn ngay trên Session Hub)';
+    s.duyetAsk = { kind: 'question', title: 'Claude hỏi anh', questions: st.questions || [], rid: req.rid, at: req.at, until: req.until || null, mode: req.mode };
+    return;
+  }
+  const what = st.kind === 'term' ? st.cmd : st.kind === 'edit' || st.kind === 'read' ? st.file : (st.cmd || st.title);
+  s.state = 'needs-you'; s.guess = false;
+  s.why = 'Xin quyền: ' + req.tool + ' (Sếp duyệt được ngay trên Session Hub)';
+  s.duyetAsk = { kind: 'permission', title: 'Xin quyền: ' + req.tool, text: what || '', desc: st.desc || '', step: st, rid: req.rid, at: req.at, until: req.until || null, mode: req.mode };
+}
+
+// ===== 💬 Sếp giao lệnh (hook Stop) =====
+// Cùng hộp thư .duyet/, cùng công tắc 🐃. Không gọi mạng, không claude -p: lệnh chỉ tới Claude khi session XONG LƯỢT
+// (hook Stop trả decision "block" + reason = lệnh của Sếp → Claude làm tiếp).
+//   lenh-<sid>.json {v,id,at,text}  lệnh chờ giao (server ghi; hook lấy bằng rename rồi xoá)
+//   xem.json        {at, pid, ids}  Sếp đang mở trang (at = lần trang localhost hỏi gần nhất) + các session được giữ máy
+//   cho-<sid>.json  {hookPid,at,until} hook Stop đang chờ lệnh (hook ghi, tự xoá khi thoát)
+// Tự giữ máy: khi 🐃 bật và trang đang mở, session trong văn phòng
+// xong lượt thì hook Stop chờ lệnh Sếp. Hook nhả ngay khi: anh gõ trong VS Code (log có queue-operation "enqueue" mới),
+// tắt 🐃, không ai mở trang 90 giây, hoặc quá 55 phút. Tiến trình claude -p của công cụ khác không nằm trong ids → không giữ.
+const LENH_MAX = 4000, LENH_MAX_AGE = 60 * 60 * 1000;
+const GIU_VIEW_MS = 90 * 1000;
+let xemKey = '', xemAt = 0;
+const lenhSent = new Map(); // sid -> [{id, text, at, givenAt}] (20 lệnh gần nhất, mới nhất cuối)
+function readJ(f) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } }
+function rmQuiet(f) { try { fs.unlinkSync(f); } catch { /* đã xoá */ } }
+function lenhFile(kind, sid) { return path.join(DUYET_DIR, kind + '-' + sid + '.json'); }
+// Tình trạng giao lệnh của một session (chỉ khi 🐃 bật)
+function lenhState(sid, now) {
+  if (!DUYET_DIR || !duyet.on) return null;
+  let q = readJ(lenhFile('lenh', sid));
+  if (q && !(now - (q.at || 0) < LENH_MAX_AGE)) { rmQuiet(lenhFile('lenh', sid)); q = null; }
+  let w = readJ(lenhFile('cho', sid));
+  if (w && !pidAlive(w.hookPid)) { rmQuiet(lenhFile('cho', sid)); w = null; }
+  const arr = lenhSent.get(sid), sent = arr && arr[arr.length - 1];
+  if (sent && !sent.givenAt && !(q && q.id === sent.id)) sent.givenAt = now; // file lệnh đã được hook lấy = đã giao
+  if (!q && !w && !sent) return null;
+  return {
+    q: q && typeof q.text === 'string' ? { id: q.id, text: q.text, at: q.at } : null,
+    cho: w ? { at: w.at, until: w.until || null } : null,
+    last: sent && sent.givenAt ? { text: sent.text, at: sent.givenAt } : null,
+  };
+}
+function lenhClearAll() { // tắt 🐃 / mở server: huỷ lệnh chờ, thả máy (xoá xem.json → hook đang chờ thoát)
+  if (!DUYET_DIR) return;
+  let names = [];
+  try { names = fs.readdirSync(DUYET_DIR); } catch { return; }
+  for (const n of names) if (/^(lenh|giu)-[0-9a-f-]{8,64}\.json$/i.test(n) || n === 'xem.json') rmQuiet(path.join(DUYET_DIR, n));
+  lenhSent.clear(); xemKey = '';
+}
+// Ghi xem.json (tối đa 5 giây / lần, hoặc khi danh sách đổi): hook chỉ giữ máy session có trong ids khi at còn mới
+function xemWrite(office, now) {
+  if (!DUYET_DIR || !duyet.on) return;
+  if (now - duyet.lastView > GIU_VIEW_MS) { if (xemKey) { rmQuiet(path.join(DUYET_DIR, 'xem.json')); xemKey = ''; } return; }
+  const ids = office.filter((s) => s.live && !/^sdk/.test(s.entrypoint || '')).map((s) => s.id).sort();
+  const k = ids.join(',');
+  if (k === xemKey && now - xemAt < 5000) return;
+  try { const f = path.join(DUYET_DIR, 'xem.json'); fs.writeFileSync(f + '.tmp', JSON.stringify({ at: duyet.lastView, pid: process.pid, ids })); fs.renameSync(f + '.tmp', f); xemKey = k; xemAt = now; } catch { /* lượt sau ghi lại */ }
+}
+function liveOfficeSession(sid) {
+  const r = scan();
+  return r.office.find((s) => s.id === sid && s.live) || null;
+}
+function lenhSend(sid, text) {
+  if (!DUYET_DIR || !duyet.on) return { error: 'Chưa bật 🐃 Sếp duyệt', code: 409 };
+  if (!/^[0-9a-f-]{8,64}$/i.test(sid)) return { error: 'session không hợp lệ', code: 400 };
+  text = String(text || '').replace(/\r\n?/g, '\n').trim();
+  if (!text) return { error: 'Lệnh trống', code: 400 };
+  if (text.length > LENH_MAX) return { error: 'Lệnh dài quá ' + LENH_MAX + ' ký tự', code: 400 };
+  if (!liveOfficeSession(sid)) return { error: 'Session không còn chạy', code: 404 };
+  const id = require('crypto').randomBytes(8).toString('hex'), at = Date.now(), f = lenhFile('lenh', sid);
+  const replaced = fs.existsSync(f);
+  try { fs.writeFileSync(f + '.tmp', JSON.stringify({ v: 1, id, at, text })); fs.renameSync(f + '.tmp', f); } catch (e) { return { error: 'Không ghi được lệnh: ' + e.code, code: 409 }; }
+  const arr = (lenhSent.get(sid) || []).filter((x) => x.givenAt); // lệnh chưa giao bị thay thì bỏ
+  arr.push({ id, text, at, givenAt: 0 });
+  lenhSent.set(sid, arr.slice(-20));
+  scanCache = { at: 0, result: null };
+  return { ok: true, id, replaced };
+}
+function lenhCancel(sid) {
+  if (!DUYET_DIR || !/^[0-9a-f-]{8,64}$/i.test(sid)) return { error: 'session không hợp lệ', code: 400 };
+  const f = lenhFile('lenh', sid);
+  if (!fs.existsSync(f)) return { error: 'Lệnh đã được giao hoặc không còn', code: 404 };
+  rmQuiet(f);
+  const arr = lenhSent.get(sid); if (arr) lenhSent.set(sid, arr.filter((x) => x.givenAt));
+  scanCache = { at: 0, result: null };
+  return { ok: true };
+}
+// Gắn tình trạng lệnh vào session; hook đang giữ máy → Claude đã xong lượt, đang chờ Sếp
+function lenhApply(s, now) {
+  const l = lenhState(s.id, now);
+  if (!l) return;
+  s.lenh = l;
+  if (l.cho && s.state !== 'needs-you') {
+    s.state = 'done'; s.guess = false;
+    s.why = 'Xong lượt · chờ lệnh Sếp (gõ trong VS Code là nhả)';
+  }
+}
+
 // ===== Suy ra trạng thái =====
 function endsWithQuestion(s) { return typeof s === 'string' && /[?？]\s*[`*_)"'”]*\s*$/.test(s); }
 
@@ -556,6 +751,7 @@ function scan() {
   const office = [];
   const history = [];
   const dirs = claudeDirs();
+  const reqs = duyetRequests(now), reqUsed = new Set();
   for (const dir of dirs) {
     const live = readLive(dir);
     // Bản Claude Code có ghi sessions/<pid>.json: session không còn tiến trình = đã đóng → sang Lịch sử ngay.
@@ -599,6 +795,8 @@ function scan() {
           lastConv: c.tail.lastConv, pendingTool: c.tail.pendingTool,
         };
         Object.assign(s, deriveState(s, now));
+        if (L && reqs.has(id)) { reqUsed.add(id); duyetApply(s, reqs.get(id)); }
+        if (L) lenhApply(s, now);
         const inOffice = !!L || (!tracked && now - lastActive < IDLE_MS);
         const sessDir = path.join(pdir, proj, id);
         if (inOffice) {
@@ -616,7 +814,8 @@ function scan() {
           s.subTokens = subs.reduce((n, x) => n + x.tokens.tok, 0);
           // bàn tròn: hiện đủ mọi agent con đang làm, vừa xong (3 phút), lâu không động tĩnh (30 phút, quá nữa coi như bỏ dở)
           s.subagents = subs.filter((x) => x.state === 'working' || now - x.lastActive < (x.state === 'done' ? SUB_DONE_SHOW_MS : SUB_STALE_SHOW_MS));
-          s.ask = s.state === 'needs-you' ? askOf(s, c.tail) : null;
+          s.ask = s.duyetAsk || (s.state === 'needs-you' ? askOf(s, c.tail) : null);
+          delete s.duyetAsk;
           s.mood = moodOf(s, c.tail, now);
           s.steps = c.tail.steps;
           s.lastAnswer = c.tail.lastAnswer;
@@ -638,28 +837,37 @@ function scan() {
       const s = { id, cwd: L.cwd, project: L.cwd ? path.basename(L.cwd) : '?', title: L.name || '(session mới)', aiTitle: null,
         startedAt: L.startedAt || now, lastActive: L.statusUpdatedAt || L.startedAt || now, live: L, items: [], subagents: [], subagentTotal: 0, tokens: null, steps: [] };
       Object.assign(s, deriveState(s, now));
+      if (reqs.has(id)) { reqUsed.add(id); duyetApply(s, reqs.get(id)); }
+      lenhApply(s, now);
       const noTail = analyzeTail([], false);
-      s.ask = s.state === 'needs-you' ? askOf(s, noTail) : null;
+      s.ask = s.duyetAsk || (s.state === 'needs-you' ? askOf(s, noTail) : null);
+      delete s.duyetAsk;
       s.mood = moodOf(s, noTail, now);
       // session vừa mở, chưa có hội thoại: không phải "vừa xong"
-      if (s.state === 'done') { s.why = 'Mới mở, chưa giao việc'; s.mood = 'relax'; s.fresh = true; }
+      if (s.state === 'done' && !s.ask && !(s.lenh && s.lenh.cho)) { s.why = 'Mới mở, chưa giao việc'; s.mood = 'relax'; s.fresh = true; }
       delete s.lastConv;
       office.push(s);
     }
   }
+  // câu hỏi của session không hiện trong văn phòng (công cụ khác gọi claude -p, session đã tắt): nhả hook để Claude Code tự xử lý
+  // không còn trang localhost nào đang mở (Sếp không ngồi xem): nhả mọi câu hỏi ngay, không bắt Claude chờ tới hết hạn
+  const noViewer = now - duyet.lastView > DUYET_VIEW_MS;
+  for (const [id, r] of reqs) if (noViewer || (!reqUsed.has(id) && now - r.at > 5000)) duyetAnswer(r.rid, 'pass');
+  // giữ máy chờ lệnh: không ai mở trang 90 giây (tab ẩn bị trình duyệt giãn nhịp hỏi) → xoá xem.json, hook thoát, Claude dừng như thường
+  xemWrite(office, now);
   const rank = { 'needs-you': 0, working: 1, done: 1, idle: 1 };
   office.sort((a, b) => rank[a.state] - rank[b.state] || (a.startedAt || 0) - (b.startedAt || 0));
   history.sort((a, b) => b.lastActive - a.lastActive);
   const counts = { 'needs-you': 0, working: 0, done: 0, idle: 0 };
   for (const s of office) counts[s.state]++;
-  const result = { now, counts, today, limits: readLimits(), office, history, dirs, thresholds: { WORKING_MS, PENDING_MS, IDLE_MS } };
+  const result = { now, counts, today, limits: readLimits(), office, history, dirs, duyet: { available: !!DUYET_DIR, on: duyet.on }, thresholds: { WORKING_MS, PENDING_MS, IDLE_MS } };
   scanCache = { at: now, result };
   return result;
 }
 
 function sessionDetail(id) {
   for (const [file, c] of fileCache) {
-    if (path.basename(file, '.jsonl') === id) return { id, items: c.tail.items, title: c.head.firstPrompt, lastPrompt: c.tail.lastPrompt, cwd: c.tail.cwd || c.head.cwd, toolCount: c.tail.toolCount, errorCount: c.tail.errorCount };
+    if (path.basename(file, '.jsonl') === id) return { id, chat: c.tail.chat, sep: lenhSent.get(id) || [], items: c.tail.items, title: c.head.firstPrompt, lastPrompt: c.tail.lastPrompt, cwd: c.tail.cwd || c.head.cwd, toolCount: c.tail.toolCount, errorCount: c.tail.errorCount };
   }
   return null;
 }
@@ -695,7 +903,7 @@ function route(req, res, url, remote) {
   if (url.pathname === '/' || url.pathname === '/index.html') return send(res, 200, 'text/html; charset=utf-8', fs.readFileSync(path.join(APP_DIR, 'index.html')), { 'Content-Security-Policy': CSP });
   if (STATIC_JS.has(url.pathname)) return send(res, 200, 'text/javascript; charset=utf-8', fs.readFileSync(path.join(APP_DIR, url.pathname.slice(1))));
   switch (url.pathname) {
-    case '/api/office': { const r = scan(); return json(res, Object.assign({}, r, { history: undefined, historyCount: r.history.length })); }
+    case '/api/office': { if (!remote) duyet.lastView = Date.now(); const r = scan(); return json(res, Object.assign({}, r, { history: undefined, historyCount: r.history.length })); }
     case '/api/history': { const r = scan(); return json(res, { now: r.now, history: r.history }); }
     case '/api/session': {
       const id = url.searchParams.get('id') || '';
@@ -724,6 +932,27 @@ const server = http.createServer((req, res) => {
         // người dùng bấm Bật / Đổi mã: ghi nhận "muốn chia sẻ" (để tự theo IP mới khi đổi wifi); bấm Tắt: thôi theo
         if (j && j.on) phoneStart(String(j.ip || ''), !!j.renew, (e) => { if (e) return send(res, 409, 'application/json; charset=utf-8', JSON.stringify({ error: phoneErr(e) })); phone.want = true; phone.changed = null; json(res, phoneInfo()); });
         else { phone.want = false; phone.changed = null; phoneStop(() => json(res, phoneInfo())); }
+      });
+      return;
+    }
+    // Sếp duyệt: bật / tắt công tắc, hoặc trả lời một câu xin quyền. Cùng hàng rào như /api/close;
+    // điện thoại không có đường này (cổng điện thoại chỉ GET)
+    if (req.method === 'POST' && url.pathname === '/api/duyet') {
+      if (req.headers['x-session-hub'] !== '1' || !req.headers.origin || !/^application\/json/.test(req.headers['content-type'] || '')) return send(res, 403, 'text/plain; charset=utf-8', 'Forbidden');
+      let body = '';
+      req.on('data', (d) => { body += d; if (body.length > 24000) req.destroy(); });
+      req.on('end', () => {
+        let j; try { j = JSON.parse(body); } catch { return send(res, 400, 'text/plain; charset=utf-8', 'JSON không hợp lệ'); }
+        if (!j || typeof j !== 'object') return send(res, 400, 'text/plain; charset=utf-8', 'JSON không hợp lệ');
+        let r;
+        if (typeof j.on === 'boolean') {
+          try { duyetSetOn(j.on); r = { ok: true, on: duyet.on }; } catch (e) { r = { error: e.message, code: 409 }; }
+          scanCache = { at: 0, result: null };
+        } else if (j.lenh && typeof j.lenh === 'object') r = lenhSend(String(j.lenh.sid || ''), j.lenh.text);
+        else if (typeof j.huy === 'string') r = lenhCancel(j.huy);
+        else r = duyetAnswer(String(j.rid || ''), String(j.behavior || ''), j.message, j.answers);
+        if (r.error) return send(res, r.code || 409, 'application/json; charset=utf-8', JSON.stringify({ error: r.error }));
+        json(res, r);
       });
       return;
     }
@@ -868,6 +1097,8 @@ server.on('error', (e) => {
   console.error(e); process.exit(1);
 });
 server.listen(PORT, HOST, () => {
+  // 🐃 bật sẵn mỗi lần mở server; SESSION_HUB_DUYET_OFF=1 để mở ở trạng thái tắt (kiểm thử)
+  if (DUYET_DIR) { try { duyetSetOn(false); if (!process.env.SESSION_HUB_DUYET_OFF) duyetSetOn(true); } catch { /* chưa tạo được thư mục: tính năng tắt */ } }
   // Server thử nghiệm (SESSION_HUB_NO_STATE=1) không ghi đè .server.json của server chính
   if (!process.env.SESSION_HUB_NO_STATE) { try { fs.writeFileSync(STATE_FILE, JSON.stringify({ pid: process.pid, port: PORT, startedAt: Date.now() })); } catch { /* không bắt buộc */ } }
   console.log('Session Hub: http://localhost:' + PORT + '  (thư mục Claude: ' + claudeDirs().join(', ') + ')');
@@ -875,5 +1106,5 @@ server.listen(PORT, HOST, () => {
 function cleanup() {
   try { const j = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); if (j.pid === process.pid) fs.unlinkSync(STATE_FILE); } catch { /* bỏ qua */ }
 }
-process.on('exit', cleanup);
+process.on('exit', () => { cleanup(); duyetOff(); });
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGBREAK', 'SIGHUP']) process.on(sig, () => process.exit(0));
